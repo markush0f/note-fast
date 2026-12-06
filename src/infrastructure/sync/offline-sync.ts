@@ -73,7 +73,8 @@ export class OfflineNotebook {
   }
 
   get workspace() { return this.state.workspace; }
-  get pending() { return this.generation !== this.persisted || !same(this.state.workspace, this.state.base); }
+  get localWritesPending() { return this.generation !== this.persisted; }
+  get pending() { return this.localWritesPending || !same(this.state.workspace, this.state.base); }
   private persist(): Promise<void> {
     const record = structuredClone(this.state);
     const generation = ++this.generation;
@@ -139,7 +140,10 @@ export class OfflineNotebook {
       if (!this.stopped) this.status(navigator.onLine ? 'error' : 'offline', this.lastError);
     } finally { this.syncing = false; }
   }
-  async flush() { await this.writes; }
+  async flush() {
+    let writes: Promise<void>;
+    do { writes = this.writes; await writes; } while (writes !== this.writes);
+  }
   retry() {
     void this.persist().then(() => this.sync()).catch(() => this.status('error', 'No se pudo guardar localmente. Libera espacio y reintenta.'));
   }

@@ -63,6 +63,7 @@ import { applyTheme, getInitialTheme } from "../shared/theme/theme";
 import IconPicker from "../features/workspace/icons/IconPicker";
 import type { ItemTarget } from "../features/workspace/icons/item-icons";
 import { DEFAULT_TOOLBAR_POSITION } from "../features/editor/toolbar/editor-layout";
+import UpdateLayout from './UpdateLayout';
 
 const NoteEditor = lazy(() => import("../features/editor/components/NoteEditor"));
 const NotebookCover = lazy(() => import('../features/workspace/components/NotebookCover'));
@@ -203,14 +204,14 @@ export default function App() {
     const sync = () => { void notebookRef.current?.sync(); };
     const offline = () => setSaveStatus(previous => previous === 'saving' || previous === 'error' ? previous : 'offline');
     const warn = (event: BeforeUnloadEvent) => {
-      if (saveStatus === 'saving' || saveStatus === 'error') { event.preventDefault(); event.returnValue = ''; }
+      if (notebookRef.current?.localWritesPending) { event.preventDefault(); event.returnValue = ''; }
     };
     window.addEventListener('online', sync);
     window.addEventListener('offline', offline);
     window.addEventListener('beforeunload', warn);
     const timer = setInterval(sync, 30_000);
     return () => { clearInterval(timer); window.removeEventListener('online', sync); window.removeEventListener('offline', offline); window.removeEventListener('beforeunload', warn); };
-  }, [loaded, saveStatus]);
+  }, [loaded]);
 
   useEffect(() => {
     if (loaded) applyTheme(theme);
@@ -236,7 +237,7 @@ export default function App() {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"], [data-app-content][inert]')) return;
       if (!(event.ctrlKey || event.metaKey)) return;
       if (event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -339,19 +340,25 @@ export default function App() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const withUpdates = (content: React.ReactNode) => (
+    <UpdateLayout beforeApply={async () => { await notebookRef.current?.flush(); }}>
+      {content}
+    </UpdateLayout>
+  );
+
   if (authState === "checking")
-    return <main className="grid min-h-dvh place-items-center text-muted" role="status">Comprobando sesión…</main>;
+    return withUpdates(<main className="grid min-h-full place-items-center text-muted" role="status">Comprobando sesión…</main>);
   if (authState === "signed-out")
-    return <AuthScreen onAuthenticated={() => {
+    return withUpdates(<AuthScreen onAuthenticated={() => {
       void currentUser().then(async (account) => {
         await rememberUser(account);
         setUser(account); setUserEmail(account.email); setLoaded(false); setAuthState('signed-in');
       }).catch(() => window.alert('No se pudo abrir la sesión. Reintenta.'));
-    }} />;
+    }} />);
 
   if (loadError)
-    return (
-      <main className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center text-muted">
+    return withUpdates(
+      <main className="flex min-h-full flex-col items-center justify-center gap-4 p-6 text-center text-muted">
         <WarningCircle size={24} />
         <h1 className="text-lg text-ink">No pudimos abrir tu cuaderno</h1>
         <p className="max-w-100 text-[13px]">
@@ -363,9 +370,9 @@ export default function App() {
       </main>
     );
   if (!loaded)
-    return (
+    return withUpdates(
       <main
-        className="grid min-h-dvh place-items-center text-muted"
+        className="grid min-h-full place-items-center text-muted"
         role="status"
         aria-label="Abriendo cuaderno"
       >
@@ -373,8 +380,8 @@ export default function App() {
       </main>
     );
 
-  return (
-    <div className={`app-shell h-dvh overflow-hidden ${sidebarVisible ? "sidebar-expanded" : "sidebar-collapsed"} ${chatOpen ? "chat-open" : ""}`}>
+  return withUpdates(
+    <div className={`app-shell h-full overflow-hidden ${sidebarVisible ? "sidebar-expanded" : "sidebar-collapsed"} ${chatOpen ? "chat-open" : ""}`}>
       <aside
         className={`app-sidebar ${mobileEditor ? "hidden min-[651px]:flex" : "flex"} min-h-0 flex-col border-line bg-sidebar min-[651px]:border-r`}
         aria-label="Cuaderno"

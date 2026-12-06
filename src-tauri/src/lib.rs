@@ -1,5 +1,13 @@
 use tauri_plugin_sql::{Migration, MigrationKind};
 
+#[tauri::command]
+fn desktop_update_is_manual() -> bool {
+    matches!(
+        tauri::utils::platform::bundle_type(),
+        Some(tauri::utils::platform::BundleType::Deb)
+    )
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let migrations = vec![
@@ -19,6 +27,14 @@ pub fn run() {
     ];
 
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![desktop_update_is_manual])
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        )
         .plugin(
             tauri_plugin_sql::Builder::default()
                 .add_migrations("sqlite:ntbk.db", migrations)

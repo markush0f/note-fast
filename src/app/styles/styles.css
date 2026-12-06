@@ -21,6 +21,7 @@
   --color-danger: #991b1b;
   --color-danger-soft: #fef2f2;
   --color-overlay: #00000033;
+  --color-update: #eff6ff;
 }
 
 @layer base {
@@ -48,6 +49,7 @@
     --color-danger: #fca5a5;
     --color-danger-soft: #3f2020;
     --color-overlay: #00000099;
+    --color-update: #172554;
   }
 }
 

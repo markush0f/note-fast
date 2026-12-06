@@ -96,7 +96,13 @@ Published downloads are linked from the web sign-in screen and Settings. They co
 - Windows: NSIS installer
 - macOS: Apple Silicon and Intel `.dmg` files
 
-macOS and Windows may warn because the installers are not code-signed. Bump `version` in `src-tauri/tauri.conf.json`, then push a matching tag such as `v0.1.0`. The [desktop release workflow](.github/workflows/desktop-release.yml) builds and publishes the installers. A manual workflow run only builds artifacts and does not publish them.
+When an update is ready, ntbk shows an **Actualizar app** banner. In the PWA, close any other ntbk tabs or windows before applying it. If you have the PWA open from before this feature shipped, close and reopen it once to get the banner for future updates.
+
+Official Windows, macOS and AppImage builds install verified updates in-app. The Debian package opens the download page instead. Install the first updater-enabled desktop release manually. Updater signatures are separate from OS code signing; macOS and Windows may still warn about the installers.
+
+Before the first signed release, use `bun run tauri signer generate -w ~/.tauri/ntbk.key` (keep the private key backed up outside the repository). Set the GitHub Actions repository variable `TAURI_UPDATER_PUBLIC_KEY` to the contents of the `.pub` file. Set the secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` to the private key contents and password. Keep the same signing key for future updates.
+
+Bump `version` in `src-tauri/tauri.conf.json`, then push a matching tag. The [desktop release workflow](.github/workflows/desktop-release.yml) publishes the installers and `latest.json`. A manual workflow run builds artifacts without publishing or enabling the updater.
 
 For a local build, install Bun, Rust, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/), then run:
 

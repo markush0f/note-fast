@@ -47,10 +47,13 @@ describe('offline persistence and sync', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     const { notebook } = await open();
     notebook.update({ ...original, notes: [{ ...note, content: 'offline edit' }] });
-    await vi.waitFor(async () => {
-      const stored = await dbGet<{ workspace: Workspace }>('state', `workspace:${user.id}`);
-      expect(stored?.workspace.notes[0].content).toBe('offline edit');
-    });
+    expect(notebook.localWritesPending).toBe(true);
+    const flushing = notebook.flush();
+    notebook.update({ ...original, notes: [{ ...note, content: 'edit queued while flushing' }] });
+    await flushing;
+    const stored = await dbGet<{ workspace: Workspace }>('state', `workspace:${user.id}`);
+    expect(stored?.workspace.notes[0].content).toBe('edit queued while flushing');
+    expect(notebook.localWritesPending).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(notebook.pending).toBe(true);
   });

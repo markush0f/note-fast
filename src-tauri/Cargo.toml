@@ -4,7 +4,7 @@ version = "0.1.1"
 description = "Un espacio local para tus ideas"
 authors = ["ntbk"]
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.90"
 
 [lib]
 name = "ntbk_lib"
@@ -17,3 +17,6 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 serde_json = "1"
 tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-opener = "2.7"
+tauri-plugin-process = "2.4"
+tauri-plugin-updater = "2.14"

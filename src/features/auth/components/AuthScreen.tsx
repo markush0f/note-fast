@@ -40,7 +40,7 @@ export default function AuthScreen({ onAuthenticated }: { onAuthenticated: () =>
     }
   };
 
-  return <main className="grid min-h-dvh place-items-center bg-subtle p-5 text-ink">
+  return <main className="grid min-h-full place-items-center bg-subtle p-5 text-ink">
     <div className="w-full max-w-sm">
     <form onSubmit={submit} className="rounded-lg border border-line bg-surface p-7 shadow-sm">
       <h1 className="mb-2 text-xl font-semibold">Cuaderno</h1>
