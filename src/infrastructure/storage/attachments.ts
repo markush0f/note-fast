@@ -1,3 +1,4 @@
+import { apiFetch } from '../api/cloud';
 import { dbGet, dbPut } from './offline-db';
 
 export const FILE_LIMIT = 10 * 1024 * 1024;
@@ -27,7 +28,7 @@ export async function storeAttachment(file: File): Promise<Attachment> {
 export async function loadAttachment(id: string, owner = attachmentAccount()): Promise<Blob> {
   const stored = await dbGet<StoredFile>('files', `${owner}:${id}`);
   if (stored) return stored.blob;
-  const response = await fetch(fileURL(id), { credentials: 'include', cache: 'no-store', headers: { 'X-Notebook-User': owner } });
+  const response = await apiFetch(fileURL(id), { cache: 'no-store', headers: { 'X-Notebook-User': owner } });
   if (!response.ok) throw new Error(response.status === 401 ? 'Inicia sesión para descargar el adjunto.' : 'Adjunto no disponible sin conexión. Conéctate para descargarlo.');
   const blob = await response.blob();
   await dbPut('files', `${owner}:${id}`, { blob, uploaded: true } satisfies StoredFile);
@@ -38,7 +39,7 @@ export async function uploadAttachments(html: string, owner: string): Promise<vo
     const key = `${owner}:${id}`;
     const stored = await dbGet<StoredFile>('files', key);
     if (!stored || stored.uploaded) continue;
-    const response = await fetch(fileURL(id), { method: 'PUT', credentials: 'include', headers: { 'Content-Type': stored.blob.type, 'X-Notebook-User': owner }, body: stored.blob });
+    const response = await apiFetch(fileURL(id), { method: 'PUT', headers: { 'Content-Type': stored.blob.type, 'X-Notebook-User': owner }, body: stored.blob });
     if (!response.ok) throw new Error(response.status === 401 ? 'unauthorized' : response.status === 413 ? 'Se ha alcanzado el límite de adjuntos de la cuenta (100 MiB).' : 'No se pudo subir un adjunto. Se conserva en este dispositivo.');
     await dbPut('files', key, { ...stored, uploaded: true });
   }

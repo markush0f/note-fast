@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth'
+import { bearer } from 'better-auth/plugins'
 import type { BetterAuthOptions } from 'better-auth'
 import type { Config } from './config'
 
@@ -9,6 +10,7 @@ export function createAuth(config: Config, database: BetterAuthOptions['database
     baseURL: config.authUrl,
     secret: config.authSecret,
     trustedOrigins: config.origins,
+    plugins: [bearer()],
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 12,

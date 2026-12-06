@@ -1,4 +1,5 @@
-import { currentUser } from '../api/cloud';
+import { isTauri } from '@tauri-apps/api/core';
+import { apiFetch, currentUser } from '../api/cloud';
 import { dbGet, dbPut, dbDelete } from '../storage/offline-db';
 import { cacheAttachments, uploadAttachments } from '../storage/attachments';
 import { migrateWorkspace, type Workspace } from '../../features/workspace/model/workspace';
@@ -15,7 +16,7 @@ export async function finishSignout() { await dbDelete('state', 'pending-signout
 export async function cachedUser() { return dbGet<OfflineUser>('state', 'active-user'); }
 
 async function remoteState(owner: string): Promise<{ workspace: Workspace | undefined; revision: number }> {
-  const response = await fetch('/api/sync', { credentials: 'include', cache: 'no-store', headers: { 'X-Notebook-User': owner } });
+  const response = await apiFetch('/api/sync', { cache: 'no-store', headers: { 'X-Notebook-User': owner } });
   if (!response.ok) throw new Error(response.status === 401 ? 'unauthorized' : 'No se pudo descargar el cuaderno.');
   const value = await response.json();
   if (!Number.isInteger(value.revision) || value.revision < 0) throw new Error('Revisión del servidor no válida.');
@@ -40,15 +41,18 @@ export class OfflineNotebook {
   ) { this.state = state; }
 
   static async open(user: OfflineUser, fallback: () => Promise<Workspace>, changed: (workspace: Workspace) => void, status: (status: SyncStatus, message?: string) => void): Promise<OfflineNotebook> {
-    if (!navigator.locks) throw new Error('Este navegador no admite el bloqueo seguro del cuaderno. Usa una versión reciente de Chrome, Edge, Firefox o Safari.');
-    let release!: () => void;
-    const held = new Promise<void>(resolve => { release = resolve; });
-    await new Promise<void>((resolve, reject) => {
-      void navigator.locks.request(`ntbk-edit:${user.id}`, { ifAvailable: true }, async lock => {
-        if (!lock) { reject(new Error('El cuaderno ya está abierto en otra pestaña. Ciérrala antes de editar aquí.')); return; }
-        resolve(); await held;
-      }).catch(reject);
-    });
+    let release = () => {};
+    if (navigator.locks) {
+      const held = new Promise<void>(resolve => { release = resolve; });
+      await new Promise<void>((resolve, reject) => {
+        void navigator.locks.request(`ntbk-edit:${user.id}`, { ifAvailable: true }, async lock => {
+          if (!lock) { reject(new Error('El cuaderno ya está abierto en otra pestaña. Ciérrala antes de editar aquí.')); return; }
+          resolve(); await held;
+        }).catch(reject);
+      });
+    } else if (!isTauri()) {
+      throw new Error('Este navegador no admite el bloqueo seguro del cuaderno. Usa una versión reciente de Chrome, Edge, Firefox o Safari.');
+    }
     try {
       let stored = await dbGet<RecordState>('state', `workspace:${user.id}`);
       if (stored) {
@@ -109,8 +113,8 @@ export class OfflineNotebook {
         await uploadAttachments(content, this.user.id);
         let revision = remote.revision;
         if (!same(merged, remote.workspace)) {
-          const response = await fetch('/api/sync', {
-            method: 'PUT', credentials: 'include',
+          const response = await apiFetch('/api/sync', {
+            method: 'PUT',
             headers: { 'Content-Type': 'application/json', 'If-Match': String(revision), 'X-Notebook-User': this.user.id }, body: JSON.stringify(merged),
           });
           if (response.status === 409) continue;

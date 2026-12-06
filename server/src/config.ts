@@ -15,7 +15,10 @@ function required(env: Record<string, string | undefined>, name: string): string
   return value
 }
 
-function origin(value: string, name: string, production: boolean): string {
+const TAURI_ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'])
+
+function origin(value: string, name: string, production: boolean, allowTauri = false): string {
+  if (allowTauri && TAURI_ORIGINS.has(value)) return value
   const url = new URL(value)
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password
     || url.search || url.hash || url.pathname !== '/') {
@@ -38,7 +41,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     throw new Error('BETTER_AUTH_SECRET debe ser aleatorio y tener al menos 32 caracteres')
   }
   const authUrl = origin(required(env, 'BETTER_AUTH_URL'), 'BETTER_AUTH_URL', production)
-  const origins = required(env, 'APP_ORIGINS').split(',').map((value) => origin(value.trim(), 'APP_ORIGINS', production))
+  const origins = required(env, 'APP_ORIGINS').split(',').map((value) => origin(value.trim(), 'APP_ORIGINS', production, true))
   const ollamaBaseUrl = origin(env.OLLAMA_BASE_URL?.trim() || 'http://127.0.0.1:11434', 'OLLAMA_BASE_URL', false)
   return { port, host: env.HOST?.trim() || '127.0.0.1', databaseUrl, authSecret, authUrl, origins: [...new Set(origins)], production, ollamaBaseUrl }
 }

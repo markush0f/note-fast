@@ -38,7 +38,10 @@ describe('configuración del backend', () => {
     expect(loadConfig({ ...env, OLLAMA_BASE_URL: 'http://host.docker.internal:11434/' }).ollamaBaseUrl).toBe('http://host.docker.internal:11434')
   })
 
-  it('acepta producción solo con HTTPS', () => {
-    expect(loadConfig({ ...env, NODE_ENV: 'production', BETTER_AUTH_URL: 'https://api.test', APP_ORIGINS: 'https://app.test' }).production).toBe(true)
+  it('acepta producción solo con HTTPS y orígenes locales de Tauri', () => {
+    const prod = loadConfig({ ...env, NODE_ENV: 'production', BETTER_AUTH_URL: 'https://api.test', APP_ORIGINS: 'https://app.test,tauri://localhost,http://tauri.localhost' })
+    expect(prod.production).toBe(true)
+    expect(prod.origins).toEqual(['https://app.test', 'tauri://localhost', 'http://tauri.localhost'])
+    expect(() => loadConfig({ ...env, BETTER_AUTH_URL: 'tauri://localhost' })).toThrow()
   })
 })

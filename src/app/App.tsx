@@ -30,8 +30,8 @@ import { createNote, plainText, type Note } from "../features/workspace/model/no
 import type { PageContext, PageProposal } from "../features/assistant/api/ai";
 import { checkBlockContentSize } from '../features/editor/blocks/note-blocks';
 import { printNote } from '../features/workspace/export/print-note';
-import { hasImportedWorkspaceToCloud, loadWorkspace, markWorkspaceImportedToCloud, saveWorkspace } from "../infrastructure/storage/storage";
-import { currentUser, signOut } from "../infrastructure/api/cloud";
+import { hasImportedWorkspaceToCloud, loadWorkspace, markWorkspaceImportedToCloud } from "../infrastructure/storage/storage";
+import { clearAuthToken, currentUser, signOut } from "../infrastructure/api/cloud";
 import { OfflineNotebook, cachedUser, rememberUser, forgetUser, hasPendingSignout, finishSignout, type OfflineUser, type SyncStatus } from '../infrastructure/sync/offline-sync';
 import { setAttachmentAccount } from '../infrastructure/storage/attachments';
 import AuthScreen from "../features/auth/components/AuthScreen";
@@ -99,7 +99,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const desktop = isTauri();
-  const [authState, setAuthState] = useState<"checking" | "signed-out" | "signed-in">(desktop ? "signed-in" : "checking");
+  const [authState, setAuthState] = useState<"checking" | "signed-out" | "signed-in">("checking");
   const [userEmail, setUserEmail] = useState('');
   const [user, setUser] = useState<OfflineUser | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -145,7 +145,6 @@ export default function App() {
   };
 
   useEffect(() => {
-    if (desktop) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -166,48 +165,10 @@ export default function App() {
       }
     })().catch(() => { if (!cancelled) setAuthState('signed-out'); });
     return () => { cancelled = true; };
-  }, [desktop]);
+  }, []);
 
   useEffect(() => {
-    if (!desktop) return;
-    let cancelled = false;
-    setAttachmentAccount('local');
-    void (async () => {
-      try {
-        const stored = await loadWorkspace();
-        const initial = purgeTrash(stored ?? {
-          version: 4,
-          notes: [createNote(DEFAULT_NOTEBOOK_ID)],
-          notebooks: [{ id: DEFAULT_NOTEBOOK_ID, name: DEFAULT_NOTEBOOK_NAME, description: '' }],
-        });
-        if (cancelled) return;
-        setWorkspaceState(initial);
-        setActiveNotebookId(initial.notebooks.find(book => !book.deletedAt)?.id ?? null);
-        setLoaded(true);
-      } catch (error) {
-        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'No se pudo abrir el cuaderno.');
-      }
-    })();
-    return () => { cancelled = true; setAttachmentAccount(null); };
-  }, [desktop]);
-
-  const desktopSave = useRef(0);
-  useEffect(() => {
-    if (!desktop || !loaded) return;
-    const generation = ++desktopSave.current;
-    setSaveStatus('saving');
-    setSyncMessage('');
-    void saveWorkspace(workspace).then(() => {
-      if (generation === desktopSave.current) setSaveStatus('saved');
-    }).catch((error: unknown) => {
-      if (generation !== desktopSave.current) return;
-      setSaveStatus('error');
-      setSyncMessage(error instanceof Error ? error.message : 'No se pudo guardar el cuaderno.');
-    });
-  }, [desktop, loaded, workspace]);
-
-  useEffect(() => {
-    if (authState !== 'signed-in' || !user || desktop) return;
+    if (authState !== 'signed-in' || !user) return;
     let cancelled = false;
     let notebook: OfflineNotebook | undefined;
     const timer = setTimeout(() => {
@@ -514,19 +475,20 @@ export default function App() {
             <Settings size={16} />
             Ajustes
           </Button>
-          {!desktop && <p className="truncate px-2 py-1 text-[11px] text-muted" title={userEmail}>{userEmail}</p>}
-          {!desktop && <Button variant="menu" onClick={() => {
+          <p className="truncate px-2 py-1 text-[11px] text-muted" title={userEmail}>{userEmail}</p>
+          <Button variant="menu" onClick={() => {
             if (notebookRef.current?.pending && !window.confirm('Hay cambios pendientes de sincronizar. Se conservarán en este dispositivo para cuando vuelvas a entrar con esta cuenta. ¿Cerrar sesión?')) return;
             void (async () => {
               try {
                 await notebookRef.current?.flush();
                 if (navigator.onLine) await signOut();
+                else if (desktop) clearAuthToken();
                 await forgetUser(!navigator.onLine);
                 notebookRef.current?.stop();
                 setLoaded(false); setUser(null); setAuthState('signed-out');
               } catch { window.alert('No se pudo cerrar sesión. Reintenta.'); }
             })();
-          }}>Cerrar sesión</Button>}
+          }}>Cerrar sesión</Button>
         </div>
       </aside>
 
@@ -565,37 +527,21 @@ export default function App() {
               <Check size={13} />
             )}
             <span>
-              {desktop
-                ? saveStatus === 'saving'
-                  ? 'Guardando…'
-                  : saveStatus === 'error'
-                    ? 'No se pudo guardar'
-                    : 'Guardado en este equipo'
-                : saveStatus === "saved"
-                  ? 'Sincronizado'
-                  : saveStatus === 'saving'
-                    ? 'Guardando en este dispositivo…'
-                    : saveStatus === 'syncing'
-                      ? 'Sincronizando…'
-                      : saveStatus === 'offline'
-                        ? 'Sin conexión · guardado local'
-                        : 'Pendiente de sincronizar'}
+              {saveStatus === "saved"
+                ? 'Sincronizado'
+                : saveStatus === 'saving'
+                  ? 'Guardando en este dispositivo…'
+                  : saveStatus === 'syncing'
+                    ? 'Sincronizando…'
+                    : saveStatus === 'offline'
+                      ? 'Sin conexión · guardado local'
+                      : 'Pendiente de sincronizar'}
             </span>
             {saveStatus === "error" && (
               <Button
                 variant="text"
                 className="ml-1"
-                onClick={() => {
-                  if (desktop) {
-                    const generation = ++desktopSave.current;
-                    setSaveStatus('saving');
-                    void saveWorkspace(workspace).then(() => {
-                      if (generation === desktopSave.current) setSaveStatus('saved');
-                    }).catch(() => {
-                      if (generation === desktopSave.current) setSaveStatus('error');
-                    });
-                  } else notebookRef.current?.retry();
-                }}
+                onClick={() => notebookRef.current?.retry()}
               >
                 Reintentar
               </Button>

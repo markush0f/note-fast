@@ -166,6 +166,16 @@ describe('API multiusuario', () => {
     expect(await (await api.app.request('/missing')).json()).toEqual({ error: 'not_found' })
   })
 
+  it('autentica clientes desktop mediante token bearer', async () => {
+    const signup = await api.post('/api/auth/sign-up/email', account)
+    expect(signup.status).toBe(200)
+    const token = signup.headers.get('set-auth-token')
+    expect(token).toBeTruthy()
+    const me = await api.app.request('/api/me', { headers: { Authorization: `Bearer ${token}` } })
+    expect(me.status).toBe(200)
+    expect((await me.json()).user.email).toBe(account.email)
+  })
+
   it('limita intentos sin confiar en cabeceras de IP del cliente', async () => {
     let response: Response | undefined
     for (let i = 0; i < 6; i++) {

@@ -1,5 +1,69 @@
+import { isTauri } from "@tauri-apps/api/core";
+
+const SERVER_URL_KEY = "ntbk:server-url:v1";
+// shortcut: desktop bearer token stored in localStorage instead of OS keyring, upgrade to native secure storage if shared-device threat model requires it.
+const AUTH_TOKEN_KEY = "ntbk:auth-token:v1";
+
+function safeStorage(): Storage | undefined {
+  return typeof localStorage === "undefined" ? undefined : localStorage;
+}
+
+export function normalizeServerURL(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    throw new Error("La URL del servidor no es válida. Usa un origen HTTP(S), por ejemplo https://ntbk.ejemplo.com.");
+  }
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== "/") {
+    throw new Error("La URL del servidor debe ser un origen HTTP(S) sin ruta ni credenciales.");
+  }
+  return url.origin;
+}
+
+export function getServerURL(): string {
+  if (!isTauri()) return "";
+  const stored = safeStorage()?.getItem(SERVER_URL_KEY);
+  if (stored !== null && stored !== undefined) return stored;
+  const fallback = (import.meta.env.VITE_API_URL as string | undefined)?.trim() ?? "";
+  return fallback ? normalizeServerURL(fallback) : "";
+}
+
+export function setServerURL(raw: string): string {
+  const normalized = normalizeServerURL(raw);
+  if (normalized) safeStorage()?.setItem(SERVER_URL_KEY, normalized);
+  else safeStorage()?.removeItem(SERVER_URL_KEY);
+  return normalized;
+}
+
+export function clearAuthToken(): void {
+  safeStorage()?.removeItem(AUTH_TOKEN_KEY);
+}
+
+export function apiURL(path: string): string {
+  const base = getServerURL();
+  return base ? `${base}${path}` : path;
+}
+
+export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  if (!isTauri()) return fetch(path, { ...init, credentials: "include" });
+  const token = safeStorage()?.getItem(AUTH_TOKEN_KEY);
+  let headers = init?.headers;
+  if (token) {
+    const merged = new Headers(headers);
+    if (!merged.has("Authorization")) merged.set("Authorization", `Bearer ${token}`);
+    headers = merged;
+  }
+  const response = await fetch(apiURL(path), { ...init, headers, credentials: "include" });
+  const nextToken = response.headers.get("set-auth-token")?.trim();
+  if (nextToken) safeStorage()?.setItem(AUTH_TOKEN_KEY, nextToken);
+  return response;
+}
+
 async function request(path: string, init?: RequestInit): Promise<Response> {
-  const response = await fetch(path, { ...init, credentials: "include" });
+  const response = await apiFetch(path, init);
   if (response.status === 401) throw new Error("unauthorized");
   if (!response.ok) throw new Error("No se pudo comunicar con el servidor.");
   return response;
@@ -25,5 +89,9 @@ export async function signUp(name: string, email: string, password: string): Pro
 }
 
 export async function signOut(): Promise<void> {
-  await request("/api/auth/sign-out", { method: "POST" });
+  try {
+    await request("/api/auth/sign-out", { method: "POST" });
+  } finally {
+    if (isTauri()) clearAuthToken();
+  }
 }

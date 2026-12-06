@@ -1,6 +1,6 @@
 # ntbk
 
-A digital notebook with rich-text pages organized into independent notebooks, and cloud sync for web accounts. The interface is currently in Spanish. The Tauri desktop app stores its notebook locally and does not yet support accounts or sync.
+A digital notebook with rich-text pages organized into independent notebooks, offline editing, and cloud sync across web and Tauri desktop apps. The interface is currently in Spanish.
 
 ## Features
 
@@ -88,7 +88,7 @@ adding catch-all barrel files.
 
 ### Desktop
 
-The desktop app stores its notebook locally in SQLite. It does not sign in or sync with web accounts. Images and PDF attachments stay in the app's local web storage.
+The desktop app shares the same frontend, accounts, and cloud sync as the web app, storing notebooks and attachments locally in SQLite (`sqlite:ntbk.db`). On sign-in, configure the ntbk server URL (or set `VITE_API_URL` at build time) and include the Tauri origins (`tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`) in the backend's `APP_ORIGINS`. The Ollama assistant panel is currently web-only.
 
 Published downloads are linked from the web sign-in screen and Settings. They come from the latest GitHub Release:
 

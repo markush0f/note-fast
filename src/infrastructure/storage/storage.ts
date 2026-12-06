@@ -1,5 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { get, set } from "idb-keyval";
+import { dbGet, dbPut } from "./offline-db";
 import { migrateWorkspace, type Workspace } from "../../features/workspace/model/workspace";
 
 const KEY = "ntbk:workspace:v1";
@@ -41,12 +42,13 @@ const connect = () =>
 let writes = Promise.resolve();
 
 export async function hasImportedWorkspaceToCloud(): Promise<boolean> {
-  if (isTauri()) return true;
+  if (isTauri()) return Boolean(await dbGet<boolean>('state', CLOUD_IMPORT_KEY));
   return Boolean(await get(CLOUD_IMPORT_KEY));
 }
 
 export async function markWorkspaceImportedToCloud(): Promise<void> {
-  if (!isTauri()) await set(CLOUD_IMPORT_KEY, true);
+  if (isTauri()) { await dbPut('state', CLOUD_IMPORT_KEY, true); return; }
+  await set(CLOUD_IMPORT_KEY, true);
 }
 
 export async function loadWorkspace(): Promise<Workspace | undefined> {

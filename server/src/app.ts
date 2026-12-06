@@ -41,7 +41,8 @@ export function createApp({ auth, checkDatabase, config, database }: Dependencie
     origin: (origin) => config.origins.includes(origin) ? origin : undefined,
     credentials: true,
     allowMethods: ['GET', 'POST', 'PUT', 'OPTIONS'],
-    allowHeaders: ['Content-Type', 'If-Match', 'X-Notebook-User'],
+    allowHeaders: ['Content-Type', 'If-Match', 'X-Notebook-User', 'Authorization'],
+    exposeHeaders: ['set-auth-token'],
     maxAge: 600,
   }))
   app.use('/api/auth/*', bodyLimit({

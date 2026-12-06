@@ -6,7 +6,10 @@ import { OfflineNotebook } from '../../../../src/infrastructure/sync/offline-syn
 import { createNote } from '../../../../src/features/workspace/model/notes';
 import { DEFAULT_NOTEBOOK_ID, DEFAULT_NOTEBOOK_NAME, type Workspace } from '../../../../src/features/workspace/model/workspace';
 
-vi.mock('../../../../src/infrastructure/api/cloud', () => ({ currentUser: vi.fn(async () => ({ id: 'offline-test', name: 'Test', email: 'test@example.com' })) }));
+vi.mock('../../../../src/infrastructure/api/cloud', () => ({
+  currentUser: vi.fn(async () => ({ id: 'offline-test', name: 'Test', email: 'test@example.com' })),
+  apiFetch: (path: string, init?: RequestInit) => fetch(path, { ...init, credentials: 'include' }),
+}));
 vi.mock('../../../../src/infrastructure/storage/attachments', () => ({ uploadAttachments: vi.fn(async () => {}), cacheAttachments: vi.fn(async () => {}) }));
 const user = { id: 'offline-test', name: 'Test', email: 'test@example.com' };
 const note = createNote();
