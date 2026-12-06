@@ -12,14 +12,15 @@ import TaskItem from "@tiptap/extension-task-item";
 import { TextStyle, FontSize, Color } from "@tiptap/extension-text-style";
 import { characterCount, wordCount, plainText, type Note } from "../../workspace/model/notes";
 import type { ToolbarPlacement } from "../toolbar/editor-layout";
+import { DEFAULT_EDITOR_SPACING, type EditorSpacing } from '../formatting/editor-spacing';
 import { NoteLink, type NoteLinkSuggestion } from "../extensions/note-link-extension";
 import { noteTitle, rankNoteLinks } from "../links/note-links";
 import FloatingToolbar from "../toolbar/FloatingToolbar";
 import NoteLinkMenu from "../links/NoteLinkMenu";
 
 const editorClasses = [
-  "min-h-75 text-[15px] leading-[1.8] text-secondary outline-none [overflow-wrap:anywhere]",
-  "[&_p]:mb-3.5 [&_strong]:font-semibold",
+  "min-h-75 text-[15px] leading-[var(--editor-leading)] text-secondary outline-none [overflow-wrap:anywhere]",
+  "[&_p]:mb-[var(--editor-paragraph-gap)] [&_strong]:font-semibold",
   "[&_h1]:mt-6 [&_h1]:mb-3 [&_h1]:text-[26px] [&_h1]:leading-snug [&_h1]:font-semibold [&_h1]:text-ink",
   "[&_h2]:mt-6 [&_h2]:mb-3 [&_h2]:text-[21px] [&_h2]:leading-snug [&_h2]:font-semibold [&_h2]:text-ink",
   "[&_h3]:mt-6 [&_h3]:mb-3 [&_h3]:text-lg [&_h3]:leading-snug [&_h3]:font-semibold [&_h3]:text-ink",
@@ -34,6 +35,7 @@ const editorClasses = [
 
 interface Props {
   note: Note;
+  spacing?: EditorSpacing;
   onChange: (content: string) => void;
   onTitleChange: (title: string) => void;
   toolbarPosition: ToolbarPlacement;
@@ -45,6 +47,7 @@ interface Props {
 
 export default function NoteEditor({
   note,
+  spacing = DEFAULT_EDITOR_SPACING,
   onChange,
   onTitleChange,
   toolbarPosition,
@@ -274,7 +277,7 @@ export default function NoteEditor({
             onFocus={() => setWriting(true)}
             onBlur={() => setWriting(false)}
           />
-          <EditorContent editor={editor} className="mt-6" />
+          <EditorContent editor={editor} data-editor-spacing={spacing} className="mt-6" />
           {suggestion && (
             <NoteLinkMenu
               editor={editor}

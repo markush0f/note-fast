@@ -64,6 +64,7 @@ import IconPicker from "../features/workspace/icons/IconPicker";
 import type { ItemTarget } from "../features/workspace/icons/item-icons";
 import { DEFAULT_TOOLBAR_POSITION } from "../features/editor/toolbar/editor-layout";
 import UpdateLayout from './UpdateLayout';
+import { DEFAULT_EDITOR_SPACING } from '../features/editor/formatting/editor-spacing';
 
 const NoteEditor = lazy(() => import("../features/editor/components/NoteEditor"));
 const NotebookCover = lazy(() => import('../features/workspace/components/NotebookCover'));
@@ -87,6 +88,7 @@ export default function App() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [initialTheme] = useState(getInitialTheme);
   const theme = workspace.theme ?? initialTheme;
+  const editorSpacing = workspace.editorSpacing ?? DEFAULT_EDITOR_SPACING;
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>(null);
   const [explorerSelection, setExplorerSelection] = useState<ItemTarget | null>(
     null,
@@ -670,6 +672,7 @@ export default function App() {
             <NoteEditor
               key={selected.id}
               note={selected}
+              spacing={editorSpacing}
               checkBlockContent={(content) => checkBlockContentSize(workspace, selected.id, content)}
               onChange={(content) => updateNote(selected.id, { content })}
               onTitleChange={(title) => updateNote(selected.id, { title })}
@@ -752,6 +755,8 @@ export default function App() {
       {settingsOpen && (
         <SettingsDialog
           theme={theme}
+          editorSpacing={editorSpacing}
+          onEditorSpacingChange={(editorSpacing) => setWorkspace(previous => ({ ...previous, editorSpacing }))}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={(theme) =>
             setWorkspace((previous) => ({ ...previous, theme }))

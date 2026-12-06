@@ -4,6 +4,7 @@ import { getServerURL } from "../../../infrastructure/api/cloud";
 import { importBackup } from "../../workspace/export/backup";
 import { THEMES, type Theme } from "../../../shared/theme/theme";
 import type { Workspace } from "../../workspace/model/workspace";
+import { EDITOR_SPACINGS, type EditorSpacing } from '../../editor/formatting/editor-spacing';
 import DesktopDownload from "../../desktop/DesktopDownload";
 import Dialog from "../../../shared/ui/Dialog";
 import { Download, HalfMoon, SunLight } from "../../../shared/ui/icons";
@@ -11,6 +12,8 @@ import { Button } from "../../../shared/ui/ui";
 
 interface Props {
   theme: Theme;
+  editorSpacing: EditorSpacing;
+  onEditorSpacingChange: (spacing: EditorSpacing) => void;
   onThemeChange: (theme: Theme) => void;
   onExport: () => void | Promise<void>;
   onImport: (workspace: Workspace) => void;
@@ -19,6 +22,8 @@ interface Props {
 
 export default function SettingsDialog({
   theme,
+  editorSpacing,
+  onEditorSpacingChange,
   onThemeChange,
   onExport,
   onImport,
@@ -61,6 +66,17 @@ export default function SettingsDialog({
               </label>
             );
           })}
+        </div>
+      </fieldset>
+      <fieldset className="mt-6">
+        <legend className="mb-2 text-xs font-medium text-secondary">Espaciado del editor</legend>
+        <div className="flex flex-wrap gap-2">
+          {EDITOR_SPACINGS.map(({ id, label }) => (
+            <label key={id} className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-secondary has-checked:border-strong has-checked:bg-selection focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-strong">
+              <input type="radio" name="editor-spacing" value={id} checked={editorSpacing === id} onChange={() => onEditorSpacingChange(id)} className="size-3.5 accent-primary" />
+              {label}
+            </label>
+          ))}
         </div>
       </fieldset>
       <section className="mt-6 text-xs text-muted" aria-label="Acceso sin conexión">

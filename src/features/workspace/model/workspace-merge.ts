@@ -60,6 +60,7 @@ export function mergeWorkspaces(base: Workspace, local: Workspace, remote: Works
   return {
     version: 4, notes: normalized, notebooks,
     theme: same(local.theme, base.theme) ? remote.theme : local.theme,
+    editorSpacing: local.editorSpacing === base.editorSpacing ? remote.editorSpacing : local.editorSpacing,
     toolbarPosition: same(local.toolbarPosition, base.toolbarPosition) ? remote.toolbarPosition : local.toolbarPosition,
   };
 }

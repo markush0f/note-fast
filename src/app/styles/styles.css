@@ -53,6 +53,19 @@
   }
 }
 
+[data-editor-spacing] {
+  --editor-leading: 1.5;
+  --editor-paragraph-gap: 8px;
+}
+[data-editor-spacing="compact"] {
+  --editor-leading: 1.3;
+  --editor-paragraph-gap: 4px;
+}
+[data-editor-spacing="wide"] {
+  --editor-leading: 1.8;
+  --editor-paragraph-gap: 14px;
+}
+
 .app-shell {
   display: grid;
   --chat-width: 0px;

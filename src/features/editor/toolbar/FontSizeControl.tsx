@@ -20,7 +20,7 @@ interface Props {
 }
 
 const stepButton =
-  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong disabled:cursor-default disabled:opacity-30";
+  "flex h-6 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong disabled:cursor-default disabled:opacity-30";
 
 export default function FontSizeControl({
   editor,
@@ -71,17 +71,28 @@ export default function FontSizeControl({
     return true;
   };
   const step = (delta: number) => {
-    const current = parseFontSize(draft) ?? state.size ?? DEFAULT_FONT_SIZE;
-    apply(
-      String(Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, current + delta))),
-      true,
-    );
+    const size = state.size ?? DEFAULT_FONT_SIZE;
+    const current = delta < 0 ? Math.ceil(size) : Math.floor(size);
+    if (apply(String(Math.max(MIN_FONT_SIZE, Math.min(MAX_FONT_SIZE, current + delta))), true)) {
+      onOpenChange(false);
+    }
   };
   const label =
     state.mixed || state.size === null ? "Tamaño" : `${state.size}`;
 
   return (
     <>
+      <button
+        type="button"
+        className={stepButton}
+        title="Aumentar tamaño de texto"
+        aria-label="Aumentar tamaño de texto"
+        disabled={state.disabled || (state.size !== null && state.size >= MAX_FONT_SIZE)}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => step(1)}
+      >
+        +
+      </button>
       <Tooltip
         label={
           state.mixed
@@ -106,6 +117,17 @@ export default function FontSizeControl({
           {label}
         </button>
       </Tooltip>
+      <button
+        type="button"
+        className={stepButton}
+        title="Reducir tamaño de texto"
+        aria-label="Reducir tamaño de texto"
+        disabled={state.disabled || (state.size !== null && state.size <= MIN_FONT_SIZE)}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => step(-1)}
+      >
+        −
+      </button>
       <ToolbarPopover
         open={open && !dragging}
         anchorRef={trigger}
@@ -123,19 +145,6 @@ export default function FontSizeControl({
         }}
       >
         <div className="flex items-center gap-1 px-1 py-1">
-          <button
-            type="button"
-            className={stepButton}
-            aria-label="Reducir tamaño de texto"
-            disabled={
-              state.disabled ||
-              (state.size !== null && state.size <= MIN_FONT_SIZE)
-            }
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => step(-1)}
-          >
-            −
-          </button>
           <input
             ref={input}
             type="number"
@@ -174,19 +183,6 @@ export default function FontSizeControl({
           <span className="text-[10px] text-muted" aria-hidden="true">
             px
           </span>
-          <button
-            type="button"
-            className={stepButton}
-            aria-label="Aumentar tamaño de texto"
-            disabled={
-              state.disabled ||
-              (state.size !== null && state.size >= MAX_FONT_SIZE)
-            }
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => step(1)}
-          >
-            +
-          </button>
         </div>
         {error && (
           <p id={errorId} className="px-2 text-[11px] text-danger" role="status">

@@ -12,11 +12,23 @@ it('monta en StrictMode e inserta un bloque sin perder el documento', async () =
   const root = createRoot(host);
   const onChange = vi.fn();
   const note = { ...createNote(), content: '<p>Texto conservado</p>' };
+  const render = (spacing: 'normal' | 'compact') => act(async () => root.render(createElement(StrictMode, {}, createElement(NoteEditor, {
+    note, spacing, onChange, onTitleChange: vi.fn(), toolbarPosition: 'top-left', onToolbarPositionChange: vi.fn(), notes: [note], onOpenNote: vi.fn(), checkBlockContent: () => null,
+  }))));
   try {
-    await act(async () => root.render(createElement(StrictMode, {}, createElement(NoteEditor, {
-      note, onChange, onTitleChange: vi.fn(), toolbarPosition: 'top-left', onToolbarPositionChange: vi.fn(), notes: [note], onOpenNote: vi.fn(), checkBlockContent: () => null,
-    }))));
-    expect(host.querySelector('.tiptap')?.textContent).toContain('Texto conservado');
+    await render('normal');
+    const editor = host.querySelector('.tiptap');
+    expect(editor?.textContent).toContain('Texto conservado');
+    expect(editor?.closest('[data-editor-spacing]')?.getAttribute('data-editor-spacing')).toBe('normal');
+    await render('compact');
+    expect(host.querySelector('.tiptap')).toBe(editor);
+    expect(editor?.closest('[data-editor-spacing]')?.getAttribute('data-editor-spacing')).toBe('compact');
+    expect(onChange).not.toHaveBeenCalled();
+    const railButton = (label: string) => host.querySelector<HTMLButtonElement>(`[role="toolbar"] [aria-label="${label}"]`)!;
+    await act(async () => railButton('Aumentar tamaño de texto').click());
+    expect(railButton('Tamaño de fuente').textContent).toBe('16');
+    await act(async () => railButton('Reducir tamaño de texto').click());
+    expect(railButton('Tamaño de fuente').textContent).toBe('15');
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Insertar"]')!.click());
     const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
     act(() => button('Gráfica').click());
