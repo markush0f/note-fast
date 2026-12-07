@@ -4,7 +4,7 @@ use tauri_plugin_sql::{Migration, MigrationKind};
 fn desktop_update_is_manual() -> bool {
     matches!(
         tauri::utils::platform::bundle_type(),
-        Some(tauri::utils::platform::BundleType::Deb)
+        Some(tauri::utils::config::BundleType::Deb)
     )
 }
 
