@@ -11,8 +11,8 @@ const config = loadConfig({
   APP_ORIGINS: 'http://localhost:1420',
 })
 
-function setup() {
-  const auth = createAuth(config, memoryAdapter({ user: [], account: [], session: [], verification: [], rateLimit: [] }))
+function setup(deliverReset?: (to: string, link: string) => Promise<void>) {
+  const auth = createAuth(config, memoryAdapter({ user: [], account: [], session: [], verification: [], rateLimit: [] }), deliverReset)
   const checkDatabase = vi.fn(async () => {})
   const workspaces = new Map<string, unknown>()
   const database = { query: vi.fn(async (sql: string, params: unknown[] = []) => {
@@ -49,6 +49,29 @@ const account = { name: 'Ana', email: 'ana@example.com', password: 'a-secure-pas
 describe('API multiusuario', () => {
   let api: ReturnType<typeof setup>
   beforeEach(() => { api = setup() })
+
+  it('restablece la contraseña con un enlace de un solo uso y revoca la sesión', async () => {
+    const deliver = vi.fn(async (_to: string, _link: string) => {})
+    const recovery = setup(deliver)
+    const signup = await recovery.post('/api/auth/sign-up/email', account)
+    expect(signup.status).toBe(200)
+    const missing = await recovery.post('/api/auth/request-password-reset', { email: 'missing@example.com' })
+    const known = await recovery.post('/api/auth/request-password-reset', { email: account.email })
+    expect(known.status).toBe(200)
+    expect(await known.json()).toEqual(await missing.json())
+    expect(deliver).toHaveBeenCalledTimes(1)
+    const [recipient, url] = deliver.mock.calls[0]
+    const link = new URL(url)
+    expect(recipient).toBe(account.email)
+    expect(link.origin).toBe(config.authUrl)
+    const token = new URLSearchParams(link.hash.slice(1)).get('reset')
+    expect(token).toBeTruthy()
+    const newPassword = 'a-new-secure-password'
+    expect((await recovery.post('/api/auth/reset-password', { token, newPassword })).status).toBe(200)
+    expect((await recovery.app.request('/api/me', { headers: { Cookie: cookies(signup) } })).status).toBe(401)
+    expect((await recovery.post('/api/auth/reset-password', { token, newPassword })).status).toBe(400)
+    expect((await recovery.post('/api/auth/sign-in/email', { email: account.email, password: newPassword })).status).toBe(200)
+  })
 
   it('comprueba disponibilidad sin exponer detalles internos', async () => {
     expect((await api.app.request('/health')).status).toBe(200)

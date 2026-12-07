@@ -94,9 +94,11 @@ jobs:
           tagName: v__VERSION__
           releaseName: ntbk v__VERSION__
           releaseBody: |
-            Instaladores de escritorio con cuaderno local y sincronización con tu cuenta.
-            macOS y Windows pueden mostrar avisos porque los instaladores no tienen firma del sistema operativo.
-          releaseDraft: false
+            - Versión visible en Ajustes, búsqueda mejorada, historial local y editor móvil.
+            - Sincronización de notas independiente de los adjuntos y recuperación de contraseña si el servidor tiene SMTP.
+            - Desde v0.1.1 de escritorio: exporta primero tu cuaderno. La nueva versión requiere una cuenta en un servidor ntbk; su copia local anterior se puede importar al abrir una cuenta sin cuaderno en el servidor.
+            - macOS y Windows pueden mostrar avisos porque los instaladores no tienen firma del sistema operativo.
+          releaseDraft: true
           prerelease: false
           releaseAssetNamePattern: ntbk-[platform]-[arch][setup][ext]
           uploadUpdaterJson: true
@@ -111,3 +113,25 @@ jobs:
           args: ${{ matrix.args }}
           uploadWorkflowArtifacts: true
           uploadUpdaterJson: false
+
+  publish-release:
+    needs: publish
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify installers and publish release
+        run: |
+          assets=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')
+          for file in ntbk-linux-amd64.deb ntbk-linux-amd64.AppImage ntbk-windows-x64-setup.exe ntbk-darwin-aarch64.dmg ntbk-darwin-x64.dmg latest.json; do
+            grep -Fxq "$file" <<< "$assets" || { echo "Missing release asset: $file"; exit 1; }
+          done
+          gh release download "$GITHUB_REF_NAME" --pattern latest.json --output latest.json
+          jq -e --arg version "${GITHUB_REF_NAME#v}" '
+            .version == $version and
+            ([.platforms["linux-x86_64"], .platforms["windows-x86_64"], .platforms["darwin-aarch64"], .platforms["darwin-x86_64"]]
+            | all(.signature != null and (.url | startswith("https://"))))
+          ' latest.json
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest

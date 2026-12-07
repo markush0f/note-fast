@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from 'react';
 import { MoreHoriz, Palette, EditPencil, Plus, Star, Trash, Book } from '../../../shared/ui/icons';
 import { Button, iconButtonClass, MenuItems } from '../../../shared/ui/ui';
-import { filterNotes, plainText, type Note } from '../model/notes';
+import { filterNotes, plainText, searchExcerpt, type Note } from '../model/notes';
 import type { Notebook } from '../model/workspace';
 import ItemIcon from '../icons/ItemIcon';
 import type { ItemTarget } from '../icons/item-icons';
@@ -13,6 +13,7 @@ interface Props {
   selection: ItemTarget | null;
   activeNotebookId: string | null;
   query: string;
+  searchNotebookId?: string;
   favorites: boolean;
   onSelect: (note: Note) => void;
   onSelectNotebook: (id: string) => void;
@@ -29,14 +30,23 @@ export default function FileExplorer(props: Props) {
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
-  const filtering = Boolean(query.trim() || favorites);
+  const searchNotebookId = notebooks.some(book => book.id === props.searchNotebookId) ? props.searchNotebookId : '';
+  const filtering = Boolean(query.trim() || favorites || searchNotebookId);
+  const results = filtering ? filterNotes(searchNotebookId ? notes.filter(note => note.notebookId === searchNotebookId) : notes, query, favorites) : [];
+  const highlighted = (excerpt: NonNullable<ReturnType<typeof searchExcerpt>>) => <>{excerpt.before}<mark className="rounded bg-amber-200 px-0.5 text-stone-950">{excerpt.match}</mark>{excerpt.after}</>;
   const resetDrag = () => { setDraggedId(null); setDropTarget(null); };
-  const noteRows = (values: Note[], showNotebook = false) => values.map(note => <li key={note.id}>
-    <button draggable className={`mb-0.5 block w-full cursor-grab rounded px-2.5 py-1.5 text-left hover:bg-hover active:cursor-grabbing aria-[current=true]:bg-selection ${draggedId === note.id ? 'opacity-40' : ''}`} aria-label={`Abrir ${note.title || 'Sin título'}`} aria-current={selection?.kind === 'note' && selection.id === note.id ? 'true' : undefined} title={`${note.title || 'Sin título'}\n${plainText(note.content) || 'Página vacía'}`} onClick={() => props.onSelect(note)} onDragStart={event => { event.dataTransfer.setData(NOTE_DRAG_TYPE, note.id); event.dataTransfer.effectAllowed = 'move'; setDraggedId(note.id); setAnnouncement('Suelta la página sobre otro cuaderno para moverla.'); }} onDragEnd={resetDrag}>
-      <span className="flex items-center gap-2 text-xs leading-5"><ItemIcon icon={note.icon} kind="note" size={13} className="shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate">{note.title || 'Sin título'}</span>{note.favorite && <Star size={11} className="shrink-0 text-muted" fill="currentColor" />}</span>
+  const noteRows = (values: Note[], showNotebook = false) => values.map(note => {
+    const title = note.title || 'Sin título';
+    const body = showNotebook && query.trim() ? searchExcerpt(plainText(note.content).replace(/\s+/gu, ' '), query) : null;
+    const titleMatch = showNotebook && query.trim() ? searchExcerpt(title, query) : null;
+    return <li key={note.id}>
+    <button type="button" data-search-result={showNotebook || undefined} draggable className={`mb-0.5 block w-full cursor-grab rounded px-2.5 py-1.5 text-left hover:bg-hover active:cursor-grabbing aria-[current=true]:bg-selection ${draggedId === note.id ? 'opacity-40' : ''}`} aria-label={`Abrir ${note.title || 'Sin título'}`} aria-current={selection?.kind === 'note' && selection.id === note.id ? 'true' : undefined} title={`${note.title || 'Sin título'}\n${plainText(note.content) || 'Página vacía'}`} onClick={() => props.onSelect(note)} onDragStart={event => { event.dataTransfer.setData(NOTE_DRAG_TYPE, note.id); event.dataTransfer.effectAllowed = 'move'; setDraggedId(note.id); setAnnouncement('Suelta la página sobre otro cuaderno para moverla.'); }} onDragEnd={resetDrag}>
+      <span className="flex items-center gap-2 text-xs leading-5"><ItemIcon icon={note.icon} kind="note" size={13} className="shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate">{titleMatch ? highlighted(titleMatch) : title}</span>{note.favorite && <Star size={11} className="shrink-0 text-muted" fill="currentColor" />}</span>
       {showNotebook && <span className="block truncate pl-5 text-[10px] leading-4 text-muted">{notebooks.find(book => book.id === note.notebookId)?.name ?? 'Cuaderno'}</span>}
+      {body && <span className="mt-0.5 block pl-5 text-xs leading-snug text-secondary">{highlighted(body)}</span>}
     </button>
-  </li>);
+  </li>;
+  });
   const destinations = (notebookId: string) => ({
     onDragOver: (event: DragEvent<HTMLElement>) => {
       const note = notes.find(item => item.id === draggedId);
@@ -55,7 +65,7 @@ export default function FileExplorer(props: Props) {
   });
   return <div className="min-h-0 flex-1 overflow-auto px-2.5 pb-4 [scrollbar-width:thin]">
     <p role="status" className="sr-only">{announcement}</p>
-    {filtering ? <div><ul className="list-none">{noteRows(filterNotes(notes, query, favorites), true)}</ul>{!filterNotes(notes, query, favorites).length && <p className="px-3 py-9 text-center text-xs text-muted">{query ? 'Sin resultados' : 'No hay favoritas'}</p>}</div> : <ul className="list-none">
+    {filtering ? <div><ul className="list-none" aria-label="Resultados">{noteRows(results, true)}</ul>{!results.length && <p role="status" className="px-3 py-9 text-center text-xs text-muted">{query || searchNotebookId ? 'Sin resultados' : 'No hay favoritas'}</p>}</div> : <ul className="list-none">
       {notebooks.map(book => {
         const pages = filterNotes(notes.filter(note => note.notebookId === book.id), '', false);
         const isExpanded = expanded.has(book.id);

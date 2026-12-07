@@ -74,6 +74,28 @@ export async function currentUser(): Promise<{ id: string; name: string; email: 
   return (await response.json()).user;
 }
 
+export async function requestPasswordReset(email: string): Promise<void> {
+  const response = await apiFetch('/api/auth/request-password-reset', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }),
+  });
+  if (response.ok) return;
+  if (response.status === 429) throw new Error('Demasiados intentos. Espera un minuto y reintenta.');
+  const data = await response.json().catch(() => null);
+  if (data?.code === 'RESET_PASSWORD_DISABLED') throw new Error('El servidor no tiene configurado el correo de recuperación.');
+  throw new Error('No se pudo solicitar la recuperación. Comprueba la conexión y reintenta.');
+}
+
+export async function resetPassword(token: string, newPassword: string): Promise<void> {
+  const response = await apiFetch('/api/auth/reset-password', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, newPassword }),
+  });
+  if (response.ok) return;
+  if (response.status === 429) throw new Error('Demasiados intentos. Espera un minuto y reintenta.');
+  const data = await response.json().catch(() => null);
+  if (data?.code === 'INVALID_TOKEN') throw new Error('El enlace no es válido o ha caducado. Solicita otro.');
+  throw new Error('No se pudo cambiar la contraseña. Comprueba la conexión y reintenta.');
+}
+
 export async function signIn(email: string, password: string): Promise<void> {
   await request("/api/auth/sign-in/email", {
     method: "POST", headers: { "Content-Type": "application/json" },

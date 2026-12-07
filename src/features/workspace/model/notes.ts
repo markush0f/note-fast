@@ -49,22 +49,37 @@ export function characterCount(text: string): number {
   return [...text].length;
 }
 
+const normalizeSearch = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('es');
+
+export function searchExcerpt(text: string, query: string, context = 38) {
+  const search = normalizeSearch(query.trim());
+  const parts = text.match(/\P{M}\p{M}*|\p{M}+/gu) ?? [];
+  const normalized = parts.map(normalizeSearch);
+  const match = search ? normalized.join('').indexOf(search) : -1;
+  if (match < 0) return null;
+  let first = 0, offset = 0;
+  while (offset + normalized[first].length <= match) offset += normalized[first++].length;
+  let last = first;
+  while (offset < match + search.length) offset += normalized[last++].length;
+  const start = Math.max(0, first - context), end = Math.min(parts.length, last + context);
+  return {
+    before: (start ? '…' : '') + parts.slice(start, first).join(''),
+    match: parts.slice(first, last).join(''),
+    after: parts.slice(last, end).join('') + (end < parts.length ? '…' : ''),
+  };
+}
+
 export function filterNotes(
   notes: Note[],
   query: string,
   favorites: boolean,
 ): Note[] {
-  const normalize = (value: string) =>
-    value
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLocaleLowerCase("es");
-  const search = normalize(query.trim());
+  const search = normalizeSearch(query.trim());
   return notes
     .filter(
       (note) =>
         (!favorites || note.favorite) &&
-        normalize(`${note.title} ${plainText(note.content)}`).includes(search),
+        (!search || normalizeSearch(`${note.title} ${plainText(note.content)}`).includes(search)),
     )
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }

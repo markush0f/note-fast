@@ -15,5 +15,6 @@ export async function migrateNotebook(database: Pick<Pool, 'query'>) {
       content BYTEA NOT NULL,
       PRIMARY KEY (user_id, id)
     );
+    ALTER TABLE user_file ADD COLUMN IF NOT EXISTS unreferenced_since TIMESTAMPTZ;
   `)
 }

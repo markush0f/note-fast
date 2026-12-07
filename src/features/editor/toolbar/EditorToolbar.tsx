@@ -52,6 +52,7 @@ interface Props {
   onInsertAttachment?: () => void;
   dragHandle: ReactNode;
   dragging: boolean;
+  mobile: boolean;
 }
 
 const cornerPreview: Record<ToolbarPosition, string> = {
@@ -74,6 +75,7 @@ export default function EditorToolbar({
   onInsertBlock,
   onInsertAttachment,
   dragging,
+  mobile,
 }: Props) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
@@ -249,10 +251,12 @@ export default function EditorToolbar({
     <div
       ref={barRef}
       data-toolbar-position={typeof placement === "string" ? placement : "free"}
-      data-toolbar-orientation="vertical"
-      className={`flex max-h-[calc(100dvh-7rem)] w-11 flex-col items-center gap-0.5 overflow-y-auto rounded-full border border-line bg-surface/95 p-1 shadow-lg shadow-black/10 backdrop-blur-md [scrollbar-width:none] ${dragging ? "shadow-black/20" : ""}`}
+      data-toolbar-orientation={mobile ? 'horizontal' : 'vertical'}
+      className={mobile
+        ? 'flex w-full items-center gap-1 overflow-x-auto overscroll-x-contain border-t border-line bg-surface px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] [&>button]:min-h-11 [&>button]:min-w-11 [&>span[aria-hidden]]:hidden'
+        : `flex max-h-[calc(100dvh-7rem)] w-11 flex-col items-center gap-0.5 overflow-y-auto rounded-full border border-line bg-surface/95 p-1 shadow-lg shadow-black/10 backdrop-blur-md [scrollbar-width:none] ${dragging ? "shadow-black/20" : ""}`}
       role="toolbar"
-      aria-orientation="vertical"
+      aria-orientation={mobile ? 'horizontal' : 'vertical'}
       aria-label="Formato de texto"
     >
       {dragHandle}
@@ -406,6 +410,7 @@ export default function EditorToolbar({
           </Button>
         ))}
       </ToolbarPopover>
+      {!mobile && <>
       <span className="my-0.5 h-px w-5 bg-line" aria-hidden="true" />
       <Tooltip label="Posición de la barra" disabled={dragging || menu === "position"}>
         <button
@@ -453,6 +458,7 @@ export default function EditorToolbar({
           </Button>
         ))}
       </ToolbarPopover>
+      </>}
     </div>
   );
 }

@@ -34,18 +34,32 @@ export async function loadAttachment(id: string, owner = attachmentAccount()): P
   await dbPut('files', `${owner}:${id}`, { blob, uploaded: true } satisfies StoredFile);
   return blob;
 }
-export async function uploadAttachments(html: string, owner: string): Promise<void> {
+export async function uploadAttachments(html: string, owner: string, available?: ReadonlySet<string>): Promise<void> {
+  let failure: unknown;
   for (const id of attachmentIds(html)) {
     const key = `${owner}:${id}`;
     const stored = await dbGet<StoredFile>('files', key);
-    if (!stored || stored.uploaded) continue;
-    const response = await apiFetch(fileURL(id), { method: 'PUT', headers: { 'Content-Type': stored.blob.type, 'X-Notebook-User': owner }, body: stored.blob });
-    if (!response.ok) throw new Error(response.status === 401 ? 'unauthorized' : response.status === 413 ? 'Se ha alcanzado el límite de adjuntos de la cuenta (100 MiB).' : 'No se pudo subir un adjunto. Se conserva en este dispositivo.');
-    await dbPut('files', key, { ...stored, uploaded: true });
+    if (!stored || (available ? available.has(id) : stored.uploaded)) continue;
+    try {
+      const response = await apiFetch(fileURL(id), { method: 'PUT', headers: { 'Content-Type': stored.blob.type, 'X-Notebook-User': owner }, body: stored.blob });
+      if (!response.ok) throw new Error(response.status === 401 ? 'unauthorized' : response.status === 413 ? 'Se ha alcanzado el límite de adjuntos de la cuenta (100 MiB).' : 'No se pudo subir un adjunto. Se conserva en este dispositivo.');
+      if (!stored.uploaded) await dbPut('files', key, { ...stored, uploaded: true });
+    } catch (error) { failure ??= error; }
   }
+  if (failure) throw failure;
 }
-export async function cacheAttachments(html: string, owner: string): Promise<void> {
-  for (const id of attachmentIds(html)) await loadAttachment(id, owner);
+export async function syncAttachments(html: string, owner: string): Promise<void> {
+  const response = await apiFetch('/api/files/reconcile', { method: 'POST', headers: { 'X-Notebook-User': owner } });
+  if (!response.ok) throw new Error('No se pudo comprobar el estado de los adjuntos.');
+  const { available } = await response.json() as { available: string[] };
+  let failure: unknown;
+  try { await uploadAttachments(html, owner, new Set(available)); }
+  catch (error) { failure = error; }
+  for (const id of attachmentIds(html)) {
+    try { await loadAttachment(id, owner); }
+    catch (error) { failure ??= error; }
+  }
+  if (failure) throw failure;
 }
 export async function attachmentDataURL(id: string): Promise<string> {
   const blob = await loadAttachment(id);

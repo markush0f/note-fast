@@ -1,13 +1,15 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { apiFetch, currentUser } from '../api/cloud';
-import { dbGet, dbPut, dbDelete } from '../storage/offline-db';
-import { cacheAttachments, uploadAttachments } from '../storage/attachments';
+import { dbGet, dbPut, dbDelete, saveImportedWorkspace } from '../storage/offline-db';
+import { CLOUD_IMPORT_KEY, hasImportedWorkspaceToCloud, loadWorkspace } from '../storage/storage';
+import { pruneNoteHistory, readNoteHistory, saveNoteVersion, type NoteVersion } from '../storage/note-history';
+import { syncAttachments } from '../storage/attachments';
 import { migrateWorkspace, type Workspace } from '../../features/workspace/model/workspace';
 import { mergeWorkspaces, same } from '../../features/workspace/model/workspace-merge';
 
 export interface OfflineUser { id: string; name: string; email: string; }
 interface RecordState { workspace: Workspace; base: Workspace; revision: number; }
-export type SyncStatus = 'saving' | 'saved' | 'offline' | 'syncing' | 'error';
+export type SyncStatus = 'saving' | 'saved' | 'offline' | 'syncing' | 'attachments' | 'error';
 const EMPTY: Workspace = { version: 4, notes: [], notebooks: [] };
 export async function rememberUser(user: OfflineUser) { await dbPut('state', 'active-user', user); await dbDelete('state', 'pending-signout'); }
 export async function forgetUser(offline = false) { if (offline) await dbPut('state', 'pending-signout', true); await dbDelete('state', 'active-user'); }
@@ -26,7 +28,11 @@ async function remoteState(owner: string): Promise<{ workspace: Workspace | unde
 export class OfflineNotebook {
   private state: RecordState;
   private writes = Promise.resolve();
+  private writing = false;
   private syncing = false;
+  private historyWrites = Promise.resolve();
+  private historyError = false;
+  private lastCheckpoint = new Map<string, number>();
   private stopped = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private release: (() => void) | undefined;
@@ -62,9 +68,16 @@ export class OfflineNotebook {
         stored = { ...stored, workspace, base };
       } else {
         const remote = await remoteState(user.id);
-        const workspace = remote.workspace ?? await fallback();
-        stored = { workspace, base: remote.workspace ?? EMPTY, revision: remote.revision };
-        await dbPut('state', `workspace:${user.id}`, stored);
+        const initialize = async () => {
+          const legacy = !remote.workspace && !(await hasImportedWorkspaceToCloud()) ? await loadWorkspace() : undefined;
+          const record = { workspace: remote.workspace ?? legacy ?? await fallback(), base: remote.workspace ?? EMPTY, revision: remote.revision };
+          if (legacy) await saveImportedWorkspace(`workspace:${user.id}`, record, CLOUD_IMPORT_KEY);
+          else await dbPut('state', `workspace:${user.id}`, record);
+          return record;
+        };
+        stored = !remote.workspace && navigator.locks
+          ? await navigator.locks.request('ntbk-legacy-import', initialize)
+          : await initialize();
       }
       const notebook = new OfflineNotebook(user, stored, changed, status);
       notebook.release = release;
@@ -76,22 +89,74 @@ export class OfflineNotebook {
   get localWritesPending() { return this.generation !== this.persisted; }
   get pending() { return this.localWritesPending || !same(this.state.workspace, this.state.base); }
   private persist(): Promise<void> {
-    const record = structuredClone(this.state);
-    const generation = ++this.generation;
-    this.writes = this.writes.catch(() => {}).then(() => dbPut('state', `workspace:${this.user.id}`, record)).then(() => { this.persisted = generation; });
+    ++this.generation;
+    if (!this.writing) {
+      this.writing = true;
+      this.writes = this.writeLatest();
+    }
     return this.writes;
+  }
+  private async writeLatest() {
+    try {
+      while (this.localWritesPending) {
+        const generation = this.generation;
+        await dbPut('state', `workspace:${this.user.id}`, structuredClone(this.state));
+        this.persisted = generation;
+      }
+    } finally { this.writing = false; }
+  }
+  private queueHistory(write: () => Promise<void>) {
+    const result = this.historyWrites.then(write);
+    this.historyWrites = result.catch(() => { this.historyError = true; });
+    return result;
+  }
+  async history(noteId: string) {
+    await this.historyWrites;
+    return { versions: (await readNoteHistory(this.user.id)).filter(version => version.noteId === noteId), incomplete: this.historyError };
+  }
+  async restoreVersion(version: NoteVersion) {
+    const before = this.state.workspace.notes.find(note => note.id === version.noteId && !note.deletedAt);
+    if (!before || this.stopped) throw new Error('La nota ya no está disponible.');
+    await this.queueHistory(() => saveNoteVersion(this.user.id, before, new Set(this.state.workspace.notes.map(note => note.id))));
+    if (this.stopped || !this.state.workspace.notes.includes(before)) throw new Error('La nota cambió. Vuelve a abrir el historial.');
+    this.lastCheckpoint.set(before.id, Date.now());
+    this.update(workspace => ({ ...workspace, notes: workspace.notes.map(note => note === before
+      ? { ...note, title: version.title, content: version.content, updatedAt: new Date().toISOString() } : note) }));
+    await this.flush();
   }
   update(action: Workspace | ((previous: Workspace) => Workspace)) {
     if (this.stopped) return;
-    this.state.workspace = typeof action === 'function' ? action(this.state.workspace) : action;
+    const before = this.state.workspace;
+    const next = typeof action === 'function' ? action(before) : action;
+    if (before.notes !== next.notes) {
+      const notes = new Map(next.notes.map(note => [note.id, note]));
+      const now = Date.now();
+      let removed = false;
+      for (const previous of before.notes) {
+        const note = notes.get(previous.id);
+        if (!note) { removed = true; this.lastCheckpoint.delete(previous.id); continue; }
+        if (previous.title === note.title && previous.content === note.content) continue;
+        if (now - (this.lastCheckpoint.get(note.id) ?? -Infinity) < 60_000) continue;
+        this.lastCheckpoint.set(note.id, now);
+        void this.queueHistory(() => saveNoteVersion(this.user.id, previous, new Set(notes.keys()))).catch(() => {
+          this.lastCheckpoint.delete(note.id);
+        });
+      }
+      if (removed) void this.queueHistory(() => pruneNoteHistory(this.user.id, new Set(notes.keys()))).catch(() => {});
+    }
+    this.state.workspace = next;
     this.changed(this.state.workspace);
     this.status('saving');
-    void this.persist().then(() => {
-      if (this.stopped) return;
+    const write = this.persist();
+    const generation = this.generation;
+    void write.then(() => {
+      if (this.stopped || generation !== this.generation) return;
       this.status(navigator.onLine ? 'syncing' : 'offline');
       clearTimeout(this.timer);
       this.timer = setTimeout(() => { void this.sync(); }, 500);
-    }).catch(() => this.status('error', 'No se pudo guardar en este dispositivo. No cierres la pestaña; libera espacio y reintenta.'));
+    }).catch(() => {
+      if (!this.stopped && generation === this.generation) this.status('error', 'No se pudo guardar en este dispositivo. No cierres la pestaña; libera espacio y reintenta.');
+    });
   }
 
   async sync() {
@@ -110,8 +175,6 @@ export class OfflineNotebook {
         const base = this.state.base;
         const remote = await remoteState(this.user.id);
         const merged = mergeWorkspaces(base, snapshot, remote.workspace ?? EMPTY);
-        const content = merged.notes.map(note => note.content).join('');
-        await uploadAttachments(content, this.user.id);
         let revision = remote.revision;
         if (!same(merged, remote.workspace)) {
           const response = await apiFetch('/api/sync', {
@@ -126,11 +189,13 @@ export class OfflineNotebook {
         this.state = { workspace: mergeWorkspaces(snapshot, this.state.workspace, merged), base: merged, revision };
         await this.persist();
         this.changed(this.state.workspace);
-        // Download all referenced files for subsequent offline sessions.
-        await cacheAttachments(this.state.workspace.notes.map(note => note.content).join(''), this.user.id);
+        let attachmentError = '';
+        try { await syncAttachments(merged.notes.map(note => note.content).join(''), this.user.id); }
+        catch (error) { attachmentError = error instanceof Error ? error.message : 'No se pudieron sincronizar los adjuntos.'; }
+        if (this.stopped) return;
         if (this.pending) continue;
         this.lastError = '';
-        this.status('saved');
+        this.status(attachmentError ? 'attachments' : 'saved', attachmentError || undefined);
         return;
       }
       throw new Error('Hay cambios simultáneos. Tus cambios están guardados localmente; reintenta la sincronización.');
@@ -142,10 +207,10 @@ export class OfflineNotebook {
   }
   async flush() {
     let writes: Promise<void>;
-    do { writes = this.writes; await writes; } while (writes !== this.writes);
+    do { writes = this.writes; await Promise.all([writes, this.historyWrites]); } while (writes !== this.writes);
   }
   retry() {
     void this.persist().then(() => this.sync()).catch(() => this.status('error', 'No se pudo guardar localmente. Libera espacio y reintenta.'));
   }
-  stop() { this.stopped = true; clearTimeout(this.timer); void this.writes.finally(() => this.release?.()).catch(() => {}); }
+  stop() { this.stopped = true; clearTimeout(this.timer); void Promise.allSettled([this.writes, this.historyWrites]).then(() => this.release?.()); }
 }

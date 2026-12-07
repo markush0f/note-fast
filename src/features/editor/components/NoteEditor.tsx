@@ -267,7 +267,7 @@ export default function NoteEditor({
         className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]"
         data-document-scroll
       >
-        <article className="mx-auto w-full max-w-190 px-6 pt-20 pb-24 min-[651px]:px-8 min-[901px]:px-12 min-[901px]:pb-28">
+        <article className="mx-auto w-full max-w-190 px-4 pt-5 pb-12 min-[651px]:px-8 min-[651px]:pt-20 min-[651px]:pb-24 min-[901px]:px-12 min-[901px]:pb-28">
           <input
             className="block w-full bg-transparent p-0 text-[28px] leading-snug font-semibold tracking-tight outline-none placeholder:text-faint min-[651px]:text-3xl"
             aria-label="Título de la nota"
@@ -290,7 +290,7 @@ export default function NoteEditor({
         </article>
       </div>
       <p
-        className={`pointer-events-none absolute inset-x-0 bottom-3 text-center text-[11px] text-faint ${writing ? "opacity-100" : "opacity-0"}`}
+        className={`pointer-events-none absolute inset-x-0 bottom-3 hidden min-[651px]:block text-center text-[11px] text-faint ${writing ? "opacity-100" : "opacity-0"}`}
         aria-hidden={writing ? undefined : true}
       >
         {words === 1 ? "1 palabra" : `${words} palabras`} ·{" "}

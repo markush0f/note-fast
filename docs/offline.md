@@ -24,13 +24,13 @@ Service workers require HTTPS, except on loopback addresses such as localhost/12
 - Use **Insertar → Imagen o PDF**, paste an image from the clipboard, or drop supported files into the editor.
 - PNG, JPEG, WebP and GIF appear inline. PDF files are downloadable attachments, not embedded PDF viewers.
 - Limits: 10 MiB per file, 100 MiB stored files per account, and 5 MiB for notebook JSON (file bytes are stored separately).
-- Offline additions are stored locally first and uploaded before publishing the notebook that references them.
+- Offline additions are stored locally first. Notes sync even when an attachment upload fails. Until the attachment uploads, other devices may show its placeholder.
 - Files are private to their owner. The API checks sessions, account identity, MIME signatures and upload limits. PDF responses are downloads with `nosniff`.
-- Removing a block removes its reference, not its stored bytes. Files are retained to avoid breaking trash, conflict copies and other offline devices; automatic file garbage collection is not implemented. Retained files count towards the account limit.
+- When sync first sees a file has no reference in the server notebook, it starts a 30-day grace period. References in the trash still count. Files continue to count against quota until reclaimed. If you restore a reference after cleanup, sync re-uploads the file when a local copy is available; keep backups of files needed by local history.
 
 ## Synchronization and conflicts
 
-Edits are committed to IndexedDB on each change. A successful local save is distinct from server synchronization. The app retries when connectivity returns and checks for remote changes every 30 seconds while open; background sync while the app is closed is not implemented.
+Local saving starts immediately. If edits arrive during a write, the next write saves the newest snapshot instead of writing every intermediate version. A successful local save is distinct from server synchronization. The app retries when connectivity returns and checks for remote changes every 30 seconds while open; background sync while the app is closed is not implemented.
 
 The server uses atomic revision checks to reject stale writes. Three-way merging combines changes to different notes. Competing changes to the same note keep the remote version and create a visible local **(conflicto)** copy; an edit versus a permanent deletion also preserves the edited note. Note conflicts are whole-note copies, not character-level merging. Notebook metadata merges per field; pages moved between notebooks remain attached to their selected notebook.
 
@@ -52,6 +52,7 @@ Deploy the database migration and backend before the frontend. `bun run server:m
 
 - `GET /api/sync`: `{ workspace, revision }`.
 - `PUT /api/sync`: notebook JSON, `If-Match: <revision>`; returns the new revision or HTTP 409.
+- `POST /api/files/reconcile`: checks availability of referenced files and reclaims files with no reference after the grace period.
 - `GET /api/files/:id`: attachment bytes for the authenticated owner.
 - `PUT /api/files/:id`: immutable, idempotent upload with its MIME type.
 

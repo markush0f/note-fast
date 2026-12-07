@@ -7,6 +7,7 @@ export interface Config {
   origins: string[]
   production: boolean
   ollamaBaseUrl: string
+  smtp?: { url: string; from: string; resetOrigin: string }
 }
 
 function required(env: Record<string, string | undefined>, name: string): string {
@@ -43,5 +44,13 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   const authUrl = origin(required(env, 'BETTER_AUTH_URL'), 'BETTER_AUTH_URL', production)
   const origins = required(env, 'APP_ORIGINS').split(',').map((value) => origin(value.trim(), 'APP_ORIGINS', production, true))
   const ollamaBaseUrl = origin(env.OLLAMA_BASE_URL?.trim() || 'http://127.0.0.1:11434', 'OLLAMA_BASE_URL', false)
-  return { port, host: env.HOST?.trim() || '127.0.0.1', databaseUrl, authSecret, authUrl, origins: [...new Set(origins)], production, ollamaBaseUrl }
+  const smtpUrl = env.SMTP_URL?.trim()
+  const smtpFrom = env.SMTP_FROM?.trim()
+  if (smtpUrl || smtpFrom) {
+    if (!smtpUrl || !smtpFrom || /[\r\n]/.test(smtpFrom)) throw new Error('Configura SMTP_URL y SMTP_FROM')
+    let url: URL
+    try { url = new URL(smtpUrl) } catch { throw new Error('SMTP_URL no válida') }
+    if (!['smtp:', 'smtps:'].includes(url.protocol) || !url.hostname || url.search || url.hash || !['', '/'].includes(url.pathname)) throw new Error('SMTP_URL debe usar smtp: o smtps:')
+  }
+  return { port, host: env.HOST?.trim() || '127.0.0.1', databaseUrl, authSecret, authUrl, origins: [...new Set(origins)], production, ollamaBaseUrl, ...(smtpUrl && smtpFrom ? { smtp: { url: smtpUrl, from: smtpFrom, resetOrigin: origin(env.PASSWORD_RESET_URL?.trim() || origins.find(value => !TAURI_ORIGINS.has(value)) || authUrl, 'PASSWORD_RESET_URL', production) } } : {}) }
 }

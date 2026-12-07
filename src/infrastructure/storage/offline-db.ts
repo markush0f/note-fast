@@ -92,6 +92,28 @@ export async function dbPut(store: string, key: string, value: unknown): Promise
     });
   } finally { db.close(); }
 }
+export async function saveImportedWorkspace(workspaceKey: string, record: unknown, markerKey: string): Promise<void> {
+  if (isTauri()) {
+    const db = await sqliteDB();
+    await db.execute(
+      'INSERT INTO kv_state (key, value) VALUES ($1, $2), ($3, $4) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      [workspaceKey, JSON.stringify(record), markerKey, 'true'],
+    );
+    return;
+  }
+  const db = await offlineDB();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('state', 'readwrite');
+      const state = tx.objectStore('state');
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+      tx.onerror = () => reject(tx.error);
+      try { state.put(record, workspaceKey); state.put(true, markerKey); }
+      catch (error) { tx.abort(); reject(error); }
+    });
+  } finally { db.close(); }
+}
 export async function dbDelete(store: string, key: string): Promise<void> {
   if (isTauri()) {
     const db = await sqliteDB();

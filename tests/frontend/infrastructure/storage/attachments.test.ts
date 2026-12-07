@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
-import { storeAttachment, loadAttachment, uploadAttachments, setAttachmentAccount, FILE_LIMIT } from '../../../../src/infrastructure/storage/attachments';
+import { storeAttachment, loadAttachment, uploadAttachments, syncAttachments, setAttachmentAccount, FILE_LIMIT } from '../../../../src/infrastructure/storage/attachments';
 import { exportNoteHTML } from '../../../../src/features/workspace/export/block-export';
 import { importBackup } from '../../../../src/features/workspace/export/backup';
 
@@ -34,6 +34,16 @@ describe('attachments', () => {
     await uploadAttachments(markup(attachment.id), 'alice');
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[1]?.[1]).toMatchObject({ headers: { 'X-Notebook-User': 'alice' } });
+  });
+  it('re-uploads a restored local file when the server already reclaimed it', async () => {
+    const attachment = await storeAttachment(new File(['%PDF-1.4'], 'file.pdf', { type: 'application/pdf' }));
+    const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => Response.json({ available: [] }));
+    vi.stubGlobal('fetch', fetch);
+    await uploadAttachments(markup(attachment.id), 'alice');
+    await syncAttachments(markup(attachment.id), 'alice');
+    expect(fetch.mock.calls.map(([url, request]) => [url, request?.method])).toEqual([
+      [`/api/files/${attachment.id}`, 'PUT'], ['/api/files/reconcile', 'POST'], [`/api/files/${attachment.id}`, 'PUT'],
+    ]);
   });
   it('embeds images in standalone HTML exports', async () => {
     const attachment = await storeAttachment(new File(['image'], 'picture.png', { type: 'image/png' }));

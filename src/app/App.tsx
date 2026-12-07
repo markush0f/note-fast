@@ -30,7 +30,6 @@ import { createNote, plainText, type Note } from "../features/workspace/model/no
 import type { PageContext, PageProposal } from "../features/assistant/api/ai";
 import { checkBlockContentSize } from '../features/editor/blocks/note-blocks';
 import { printNote } from '../features/workspace/export/print-note';
-import { hasImportedWorkspaceToCloud, loadWorkspace, markWorkspaceImportedToCloud } from "../infrastructure/storage/storage";
 import { clearAuthToken, currentUser, signOut } from "../infrastructure/api/cloud";
 import { OfflineNotebook, cachedUser, rememberUser, forgetUser, hasPendingSignout, finishSignout, type OfflineUser, type SyncStatus } from '../infrastructure/sync/offline-sync';
 import { setAttachmentAccount } from '../infrastructure/storage/attachments';
@@ -53,6 +52,7 @@ import {
   type Workspace,
 } from "../features/workspace/model/workspace";
 import FileExplorer from "../features/workspace/components/FileExplorer";
+import NoteHistoryDialog from '../features/workspace/components/NoteHistoryDialog';
 import Dialog from "../shared/ui/Dialog";
 import SettingsDialog from "../features/settings/components/SettingsDialog";
 import TrashDialog from "../features/workspace/components/TrashDialog";
@@ -86,6 +86,7 @@ export default function App() {
   const trashedNotebooks = workspace.notebooks.filter((notebook) => notebook.deletedAt);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const [initialTheme] = useState(getInitialTheme);
   const theme = workspace.theme ?? initialTheme;
   const editorSpacing = workspace.editorSpacing ?? DEFAULT_EDITOR_SPACING;
@@ -102,6 +103,10 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const desktop = isTauri();
+  const [resetToken] = useState(() => isTauri() ? null : new URLSearchParams(location.hash.slice(1)).get('reset'));
+  useEffect(() => {
+    if (resetToken) history.replaceState(history.state, '', location.pathname + location.search);
+  }, [resetToken]);
   const [authState, setAuthState] = useState<"checking" | "signed-out" | "signed-in">("checking");
   const [userEmail, setUserEmail] = useState('');
   const [user, setUser] = useState<OfflineUser | null>(null);
@@ -109,6 +114,7 @@ export default function App() {
   const [saveStatus, setSaveStatus] = useState<SyncStatus>('saved');
   const [syncMessage, setSyncMessage] = useState('');
   const [query, setQuery] = useState("");
+  const [searchNotebookId, setSearchNotebookId] = useState('');
   const [favorites, setFavorites] = useState(false);
   const [mobileEditor, setMobileEditor] = useState(false);
   const [sidebarVisible, setSidebarVisible] = useState(true);
@@ -177,11 +183,9 @@ export default function App() {
     const timer = setTimeout(() => {
       void (async () => {
         setLoadError('');
-        notebook = await OfflineNotebook.open(user, async () => {
-          const local = !(await hasImportedWorkspaceToCloud()) ? await loadWorkspace() : undefined;
-          await markWorkspaceImportedToCloud();
-          return local ?? { version: 4, notes: [createNote(DEFAULT_NOTEBOOK_ID)], notebooks: [{ id: DEFAULT_NOTEBOOK_ID, name: DEFAULT_NOTEBOOK_NAME, description: '' }] };
-        }, value => { if (!cancelled) setWorkspaceState(value); }, (status, message) => {
+        notebook = await OfflineNotebook.open(user, async () => ({
+          version: 4, notes: [createNote(DEFAULT_NOTEBOOK_ID)], notebooks: [{ id: DEFAULT_NOTEBOOK_ID, name: DEFAULT_NOTEBOOK_NAME, description: '' }],
+        }), value => { if (!cancelled) setWorkspaceState(value); }, (status, message) => {
           if (!cancelled) { setSaveStatus(status); setSyncMessage(message ?? ''); }
         });
         if (cancelled) { notebook.stop(); return; }
@@ -244,6 +248,7 @@ export default function App() {
       if (event.key.toLowerCase() === "k") {
         event.preventDefault();
         setMobileEditor(false);
+        setSidebarVisible(true);
         requestAnimationFrame(() => searchRef.current?.focus());
       }
       if (event.altKey && event.key.toLowerCase() === "n") {
@@ -348,6 +353,7 @@ export default function App() {
     </UpdateLayout>
   );
 
+  if (resetToken) return withUpdates(<AuthScreen resetToken={resetToken} onResetClosed={() => location.reload()} onAuthenticated={() => {}} />);
   if (authState === "checking")
     return withUpdates(<main className="grid min-h-full place-items-center text-muted" role="status">Comprobando sesión…</main>);
   if (authState === "signed-out")
@@ -387,6 +393,20 @@ export default function App() {
       <aside
         className={`app-sidebar ${mobileEditor ? "hidden min-[651px]:flex" : "flex"} min-h-0 flex-col border-line bg-sidebar min-[651px]:border-r`}
         aria-label="Cuaderno"
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          const input = searchRef.current;
+          const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-search-result]')];
+          const index = rows.findIndex(row => row === event.target);
+          if (event.target !== input && index < 0) return;
+          if (event.key === 'Enter' && event.target === input && rows.length) {
+            event.preventDefault(); rows[0].click();
+          } else if (event.key === 'ArrowDown' && rows[index + 1]) {
+            event.preventDefault(); rows[index + 1].focus();
+          } else if (event.key === 'ArrowUp' && index >= 0) {
+            event.preventDefault(); (rows[index - 1] ?? input)?.focus();
+          }
+        }}
       >
         <header className="flex items-center justify-between px-5 pt-6 pb-4">
           <h1 className="text-[15px] font-semibold">Cuadernos</h1>
@@ -425,7 +445,7 @@ export default function App() {
             <input
               ref={searchRef}
               className="min-w-0 w-full bg-transparent text-xs text-ink outline-none placeholder:text-muted"
-              aria-label="Buscar en el cuaderno"
+              aria-label="Buscar notas"
               placeholder="Buscar"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -450,12 +470,20 @@ export default function App() {
             <Star size={16} fill={favorites ? "currentColor" : "none"} />
           </Button>
         </div>
+        {notebooks.length > 0 && <label className="mx-4 mb-2 flex items-center gap-2 text-xs text-muted">
+          <span>Buscar en</span>
+          <select className="min-w-0 flex-1 rounded border border-line bg-surface px-2 py-1 text-ink" value={notebooks.some(book => book.id === searchNotebookId) ? searchNotebookId : ''} onChange={event => setSearchNotebookId(event.target.value)}>
+            <option value="">Todos los cuadernos</option>
+            {notebooks.map(book => <option key={book.id} value={book.id}>{book.name}</option>)}
+          </select>
+        </label>}
         <FileExplorer
           notes={notes}
           notebooks={notebooks}
           selection={explorerSelection}
           activeNotebookId={activeNotebookId}
           query={query}
+          searchNotebookId={searchNotebookId}
           favorites={favorites}
           onSelect={note => { setExplorerSelection({ kind: 'note', id: note.id }); setSelectedId(note.id); setActiveNotebookId(note.notebookId); setMobileEditor(true); }}
           onSelectNotebook={id => { setSelectedId(null); setActiveNotebookId(id); setExplorerSelection({ kind: 'notebook', id }); setMobileEditor(true); }}
@@ -522,10 +550,10 @@ export default function App() {
             <ArrowLeft size={18} />
           </Button>
           <div
-            className={`flex items-center gap-1.5 text-[11px] ${saveStatus === "error" ? "text-danger" : "text-muted"}`}
+            className={`flex items-center gap-1.5 text-[11px] ${saveStatus === 'error' || saveStatus === 'attachments' ? 'text-danger' : 'text-muted'}`}
             role="status"
           >
-            {saveStatus === "error" ? (
+            {saveStatus === 'error' || saveStatus === 'attachments' ? (
               <WarningCircle size={13} />
             ) : saveStatus === 'saving' || saveStatus === 'syncing' ? (
               <Refresh
@@ -544,9 +572,11 @@ export default function App() {
                     ? 'Sincronizando…'
                     : saveStatus === 'offline'
                       ? 'Sin conexión · guardado local'
-                      : 'Pendiente de sincronizar'}
+                      : saveStatus === 'attachments'
+                        ? 'Notas sincronizadas · adjuntos pendientes'
+                        : 'Pendiente de sincronizar'}
             </span>
-            {saveStatus === "error" && (
+            {(saveStatus === 'error' || saveStatus === 'attachments') && (
               <Button
                 variant="text"
                 className="ml-1"
@@ -622,6 +652,13 @@ export default function App() {
                 >
                   <Palette size={15} />
                   Cambiar icono
+                </Button>
+                <Button
+                  variant="menu"
+                  onClick={() => { closeActions(); setHistoryId(selected.id); }}
+                >
+                  <Refresh size={15} />
+                  Historial de versiones
                 </Button>
                 <Button
                   variant="menu"
@@ -722,6 +759,7 @@ export default function App() {
         onClose={() => setChatOpen(false)}
       />}
 
+      {historyId && selected?.id === historyId && notebookRef.current && <NoteHistoryDialog key={historyId} note={selected} notebook={notebookRef.current} onClose={() => setHistoryId(null)} />}
       {trashOpen && (
         <TrashDialog
           notes={trashedNotes}

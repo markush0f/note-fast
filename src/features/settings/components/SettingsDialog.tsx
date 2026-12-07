@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
+import { version as webVersion } from "../../../../package.json";
 import { getServerURL } from "../../../infrastructure/api/cloud";
 import { importBackup } from "../../workspace/export/backup";
 import { THEMES, type Theme } from "../../../shared/theme/theme";
@@ -32,15 +34,21 @@ export default function SettingsDialog({
   const [pending, setPending] = useState<Workspace | null>(null);
   const [error, setError] = useState('');
   const [offlineReady, setOfflineReady] = useState(false);
+  const desktop = isTauri();
+  const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
+    if (desktop) void getVersion().then(value => { if (active) setVersion(value); }).catch(() => {
+      if (active) setVersion('No disponible');
+    });
     if ('serviceWorker' in navigator && import.meta.env.PROD) {
       void navigator.serviceWorker.ready.then(() => { if (active) setOfflineReady(true); });
     }
     return () => { active = false; };
-  }, []);
+  }, [desktop]);
   return (
     <Dialog title="Ajustes" onClose={onClose}>
+      <p className="text-xs text-muted">Versión de ntbk: <span className="font-medium text-secondary">{desktop ? version ?? '…' : webVersion}</span></p>
       <fieldset className="mt-5">
         <legend className="mb-3 text-xs font-medium text-secondary">
           Apariencia
@@ -81,9 +89,9 @@ export default function SettingsDialog({
       </fieldset>
       <section className="mt-6 text-xs text-muted" aria-label="Acceso sin conexión">
         <h2 className="mb-2 font-medium text-secondary">Acceso sin conexión</h2>
-        <p>{isTauri() ? `El cuaderno y los adjuntos se guardan en SQLite en este equipo y se sincronizan con tu cuenta al conectar.${getServerURL() ? ` Servidor: ${getServerURL()}` : ''}` : !import.meta.env.PROD ? 'La instalación y apertura sin internet requieren la versión de producción; en desarrollo puedes seguir editando con la pestaña abierta.' : offlineReady ? 'Aplicación preparada para abrirse sin internet. Puedes instalarla desde el menú del navegador (Instalar aplicación / Añadir a inicio).' : 'Descargando la aplicación para abrirla sin internet. Mantén esta pestaña abierta hasta que termine.'}</p>
+        <p>{desktop ? `El cuaderno y los adjuntos se guardan en SQLite en este equipo y se sincronizan con tu cuenta al conectar.${getServerURL() ? ` Servidor: ${getServerURL()}` : ''}` : !import.meta.env.PROD ? 'La instalación y apertura sin internet requieren la versión de producción; en desarrollo puedes seguir editando con la pestaña abierta.' : offlineReady ? 'Aplicación preparada para abrirse sin internet. Puedes instalarla desde el menú del navegador (Instalar aplicación / Añadir a inicio).' : 'Descargando la aplicación para abrirla sin internet. Mantén esta pestaña abierta hasta que termine.'}</p>
         <p className="mt-2">Espera al estado «Sincronizado» para disponer también de los adjuntos descargados. Los cambios sin conexión se guardan localmente y se sincronizan al reconectar; las ediciones incompatibles conservan ambas páginas.</p>
-        {!isTauri() && <p className="mt-2">No borres los datos del navegador si tienes cambios pendientes. En dispositivos compartidos, cierra sesión; las copias locales no están cifradas.</p>}
+        {!desktop && <p className="mt-2">No borres los datos del navegador si tienes cambios pendientes. En dispositivos compartidos, cierra sesión; las copias locales no están cifradas.</p>}
       </section>
       <DesktopDownload />
       <fieldset className="mt-6">

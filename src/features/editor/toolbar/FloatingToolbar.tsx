@@ -28,6 +28,15 @@ export default function FloatingToolbar({
   onInsertAttachment,
 }: Props) {
   const instructions = useId();
+  const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 650px)').matches ?? false);
+  useLayoutEffect(() => {
+    const query = window.matchMedia?.('(max-width: 650px)');
+    if (!query) return;
+    const update = () => setMobile(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const { toolbarRef, preview, handleProps } = useToolbarDrag(
     boundaryRef,
     onPlacementChange,
@@ -79,8 +88,8 @@ export default function FloatingToolbar({
       ref={toolbarRef}
       data-floating-toolbar
       data-toolbar-dragging={preview ? "true" : undefined}
-      className={`absolute top-0 left-0 w-max max-w-[calc(100%_-_1.5rem)] ${preview ? "z-40 select-none" : "z-10"}`}
-      style={{
+      className={mobile ? 'z-10 order-last w-full shrink-0' : `absolute top-0 left-0 w-max max-w-[calc(100%_-_1.5rem)] ${preview ? "z-40 select-none" : "z-10"}`}
+      style={mobile ? undefined : {
         transform: `translate(${coordinates.x}px, ${coordinates.y}px)`,
         visibility: size.toolbarWidth ? "visible" : "hidden",
       }}
@@ -91,8 +100,9 @@ export default function FloatingToolbar({
         onInsertAttachment={onInsertAttachment}
         placement={placement}
         onPlacementChange={onPlacementChange}
-        dragging={Boolean(preview)}
-        dragHandle={
+        dragging={!mobile && Boolean(preview)}
+        mobile={mobile}
+        dragHandle={mobile ? null : (
           <>
             <Tooltip
               label="Mover barra de herramientas"
@@ -134,7 +144,7 @@ export default function FloatingToolbar({
               arrastre.
             </span>
           </>
-        }
+        )}
       />
     </div>
   );

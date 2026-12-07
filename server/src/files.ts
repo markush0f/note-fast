@@ -17,6 +17,32 @@ export function fileRoutes(
   userFor: (request: Request) => Promise<{ id: string } | undefined>,
 ) {
   app.use('/api/files/*', bodyLimit({ maxSize: 10 * 1024 * 1024, onError: c => c.json({ error: 'file_too_large' }, 413) }))
+  app.post('/api/files/reconcile', async c => {
+    const user = await userFor(c.req.raw)
+    if (!user) return c.json({ error: 'unauthorized' }, 401)
+    const client = await database.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [user.id])
+      // Lock the saved workspace so cleanup cannot race a note update. Trash is part of the payload.
+      const workspace = await client.query<{ payload: string }>('SELECT payload::text AS payload FROM user_workspace WHERE user_id = $1 FOR UPDATE', [user.id])
+      const payload = workspace.rows[0]?.payload
+      let available: string[] = []
+      if (payload) {
+        // Treat any mention of a UUID as a reference. A false positive retains a file rather than deleting it.
+        const ids = [...new Set(payload.toLowerCase().match(/[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}/g) ?? [])]
+        await client.query(`UPDATE user_file SET unreferenced_since = CASE WHEN lower(id) = ANY($2::text[]) THEN NULL ELSE NOW() END
+          WHERE user_id = $1 AND (unreferenced_since IS NULL) <> (lower(id) = ANY($2::text[]))`, [user.id, ids])
+        await client.query(`DELETE FROM user_file WHERE user_id = $1 AND unreferenced_since <= NOW() - INTERVAL '30 days'
+          AND NOT (lower(id) = ANY($2::text[]))`, [user.id, ids])
+        const files = await client.query<{ id: string }>('SELECT id FROM user_file WHERE user_id = $1 AND lower(id) = ANY($2::text[])', [user.id, ids])
+        available = files.rows.map(file => file.id)
+      }
+      await client.query('COMMIT')
+      return c.json({ available })
+    } catch (error) { await client.query('ROLLBACK'); throw error }
+    finally { client.release() }
+  })
   app.get('/api/files/:id', async c => {
     const user = await userFor(c.req.raw)
     if (!user) return c.json({ error: 'unauthorized' }, 401)
@@ -42,7 +68,10 @@ export function fileRoutes(
       // Serialize uploads for each account; quota is checked after acquiring the lock.
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [user.id])
       const existing = await client.query('SELECT id FROM user_file WHERE user_id = $1 AND id = $2', [user.id, id])
-      if (existing.rows.length) { await client.query('COMMIT'); return c.json({ ok: true }) }
+      if (existing.rows.length) {
+        await client.query('UPDATE user_file SET unreferenced_since = NULL WHERE user_id = $1 AND id = $2 AND unreferenced_since IS NOT NULL', [user.id, id])
+        await client.query('COMMIT'); return c.json({ ok: true })
+      }
       const usage = await client.query<{ bytes: string }>('SELECT COALESCE(SUM(octet_length(content)), 0) AS bytes FROM user_file WHERE user_id = $1', [user.id])
       if (Number(usage.rows[0].bytes) + data.length > 100 * 1024 * 1024) {
         await client.query('ROLLBACK')

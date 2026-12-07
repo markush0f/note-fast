@@ -96,6 +96,24 @@ Published downloads are linked from the web sign-in screen and Settings. They co
 - Windows: NSIS installer
 - macOS: Apple Silicon and Intel `.dmg` files
 
+To download without opening a browser, use the script for your system. No Python or GitHub account is required.
+
+**Linux x64 and macOS (Intel or Apple Silicon)** — [shell script](scripts/download-ntbk.sh), requires `curl`:
+
+```sh
+sh scripts/download-ntbk.sh
+```
+
+Pass a destination directory as the last argument to save outside the current directory. On Debian-based Linux, add `--appimage` to download the AppImage instead of the `.deb`.
+
+**Windows x64** — [PowerShell script](scripts/download-ntbk.ps1):
+
+```powershell
+.\scripts\download-ntbk.ps1
+```
+
+Use `-OutputDirectory` to choose another folder. Both scripts download without installing or running the file. No native package is published for Linux ARM, Windows ARM, mobile, or other systems; use the web app where available.
+
 When an update is ready, ntbk shows an **Actualizar app** banner. In the PWA, close any other ntbk tabs or windows before applying it. If you have the PWA open from before this feature shipped, close and reopen it once to get the banner for future updates.
 
 Official Windows, macOS and AppImage builds install verified updates in-app. The Debian package opens the download page instead. Install the first updater-enabled desktop release manually. Updater signatures are separate from OS code signing; macOS and Windows may still warn about the installers.

@@ -13,6 +13,23 @@ export default function UpdateLayout({ children, beforeApply }: { children: Reac
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const actionRef = useRef<HTMLButtonElement>(null);
+  const layoutRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const resize = () => {
+      const layout = layoutRef.current;
+      if (!layout) return;
+      // Safari can leave the layout viewport taller than the on-screen keyboard area.
+      layout.style.height = window.innerWidth <= 650 && viewport.scale === 1 && viewport.height < window.innerHeight
+        ? `${viewport.height}px` : '';
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    window.addEventListener('resize', resize);
+    return () => { viewport.removeEventListener('resize', resize); window.removeEventListener('resize', resize); };
+  }, []);
 
   useEffect(() => {
     if (!import.meta.env.PROD) return;
@@ -78,7 +95,7 @@ export default function UpdateLayout({ children, beforeApply }: { children: Reac
   };
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div ref={layoutRef} className="flex h-dvh flex-col overflow-hidden">
       {update && (
         <section aria-label="Actualización de la app" className={`shrink-0 border-b border-line px-3 py-2 sm:px-5 ${dismissed ? 'bg-surface' : 'border-b-2 border-b-blue-500 bg-update'}`}>
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">

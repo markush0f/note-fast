@@ -64,11 +64,13 @@ El servidor escucha en `http://127.0.0.1:3000`. Bun carga `server/.env` porque l
 | `BETTER_AUTH_SECRET` | Secreto aleatorio de al menos 32 caracteres; mantener estable entre reinicios. |
 | `BETTER_AUTH_URL` | Origen público del backend, sin ruta. |
 | `APP_ORIGINS` | Orígenes de frontend permitidos, separados por comas; nunca `*`. |
+| `SMTP_URL` / `SMTP_FROM` | Activan la recuperación de contraseña. Usa `smtp://usuario:contraseña@proveedor:587` (codifica las credenciales para URL) o `smtps://…:465`, y un remitente autorizado. En producción se exige TLS. |
+| `PASSWORD_RESET_URL` | Origen público de la web que abre el correo. Si se omite, usa el primer `APP_ORIGINS` que no sea Tauri. |
 | `OLLAMA_BASE_URL` | Origen de Ollama sin `/api`; por defecto `http://127.0.0.1:11434`, o `http://host.docker.internal:11434` en Compose. Ver [chat local](../docs/ollama.md). |
 | `HOST` / `PORT` | Por defecto `127.0.0.1:3000`; en contenedores usar `HOST=0.0.0.0`. |
 | `NODE_ENV` | `production` exige HTTPS tanto en backend como en los orígenes del frontend y activa cookies Secure. |
 
-Usa el mismo nombre de host en frontend y backend: no mezclar `localhost` con `127.0.0.1`. En producción servir frontend y API bajo el mismo sitio (por ejemplo `app.example.com` y `api.example.com`) para mantener cookies SameSite. La integración de autenticación con Tauri se implementará por separado; no está habilitada implícitamente.
+Usa el mismo nombre de host en frontend y backend: no mezclar `localhost` con `127.0.0.1`. En producción servir frontend y API bajo el mismo sitio (por ejemplo `app.example.com` y `api.example.com`) para mantener cookies SameSite. Desde Tauri se puede solicitar la recuperación; el enlace se abre en el navegador. Los enlaces caducan en 30 minutos, son de un solo uso y cambiar la contraseña revoca las sesiones anteriores.
 
 ## Rutas
 
