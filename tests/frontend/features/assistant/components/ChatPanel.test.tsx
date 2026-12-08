@@ -87,6 +87,37 @@ describe('chat lateral con Ollama', () => {
     expect(container.textContent).toContain('Solo se comparte esta página');
   });
 
+  it('abre un chat nuevo al cambiar de proveedor y pide permiso para incluir la página en la nube', async () => {
+    vi.mocked(listModels).mockResolvedValue(['llama3.2:latest', 'openai|gpt-4.1-mini']);
+    act(() => root.render(<Harness />));
+    await openChat();
+    suggest();
+    await submit();
+
+    const model = container.querySelector<HTMLSelectElement>('#chat-model')!;
+    act(() => {
+      model.value = 'openai|gpt-4.1-mini';
+      model.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const checkbox = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(checkbox.checked).toBe(false);
+    expect(container.querySelector('[role="log"]')).toBeNull();
+
+    suggest();
+    await submit();
+    expect(vi.mocked(sendChat).mock.calls[1]).toEqual([
+      'ana', 'openai|gpt-4.1-mini', [{ role: 'user', content: 'Ayúdame a ordenar mis ideas' }], expect.any(AbortSignal), undefined,
+    ]);
+    act(() => checkbox.click());
+    act(() => {
+      const input = container.querySelector('textarea')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Usa mi nota');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await submit();
+    expect(vi.mocked(sendChat).mock.calls[2][4]).toMatchObject({ id: 'page-1', content: 'Contenido' });
+  });
+
   it('muestra propuestas y requiere confirmación antes de aplicarlas', async () => {
     const apply = vi.fn(() => true);
     vi.mocked(sendChat).mockResolvedValueOnce({

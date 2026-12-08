@@ -85,7 +85,15 @@ export default function App() {
   const notebooks = workspace.notebooks.filter((notebook) => !notebook.deletedAt);
   const trashedNotes = workspace.notes.filter((note) => note.deletedAt);
   const trashedNotebooks = workspace.notebooks.filter((notebook) => notebook.deletedAt);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [chatGPTResult] = useState(() => new URLSearchParams(location.search).get('chatgpt'));
+  const [settingsOpen, setSettingsOpen] = useState(Boolean(chatGPTResult));
+  const [chatgptVersion, setChatgptVersion] = useState(0);
+  useEffect(() => {
+    if (!chatGPTResult) return;
+    const url = new URL(location.href);
+    url.searchParams.delete('chatgpt');
+    history.replaceState(history.state, '', url);
+  }, [chatGPTResult]);
   const [trashOpen, setTrashOpen] = useState(false);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [initialTheme] = useState(getInitialTheme);
@@ -769,6 +777,7 @@ export default function App() {
       {!desktop && <ChatPanel
         key={user?.id ?? 'signed-out'}
         userId={user?.id ?? ''}
+        chatgptVersion={chatgptVersion}
         page={selected ? { id: selected.id, title: selected.title, content: plainText(selected.content).slice(0, 16000), sourceContent: selected.content } : undefined}
         onApplyProposal={applyAssistantProposal}
         open={chatOpen}
@@ -808,6 +817,9 @@ export default function App() {
       )}
       {settingsOpen && (
         <SettingsDialog
+          userId={user?.id}
+          chatGPTResult={chatGPTResult}
+          onChatGPTDisconnect={() => setChatgptVersion(value => value + 1)}
           theme={theme}
           editorSpacing={editorSpacing}
           onEditorSpacingChange={(editorSpacing) => setWorkspace(previous => ({ ...previous, editorSpacing }))}

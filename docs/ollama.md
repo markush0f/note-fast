@@ -1,8 +1,8 @@
-# Chat con Ollama local
+# Asistente con Ollama y proveedores en la nube
 
 El panel **Asistente** de la versión web puede conversar con modelos instalados en Ollama. Incluye selector de modelo, historial en memoria, nueva conversación, reintento y cancelación. Enter envía; Mayús+Enter inserta un salto de línea.
 
-El chat comparte con Ollama el texto de la **página actual** para que pueda preparar propuestas cuando le pidas explícitamente redactarla o cambiarla. No puede buscar otras páginas, cuadernos ni adjuntos. Una propuesta de añadir/reemplazar texto se muestra en el chat y solo se aplica al pulsar **Aplicar propuesta**; puedes descartarla. Si la página cambió desde que se generó la propuesta, no se aplica. El texto propuesto se trata como texto plano y se escapa antes de insertarlo, nunca como HTML ejecutable. Aún no se editan los bloques de hoja de cálculo incrustados. El historial no se guarda en PostgreSQL ni en el navegador: desaparece al recargar o cerrar sesión, pero se conserva al ocultar el panel. Las respuestas se muestran completas al terminar la generación, no token a token.
+El chat comparte automáticamente con Ollama el texto de la **página actual** para que pueda preparar propuestas cuando le pidas explícitamente redactarla o cambiarla. No puede buscar otras páginas, cuadernos ni adjuntos. Una propuesta de añadir/reemplazar texto se muestra en el chat y solo se aplica al pulsar **Aplicar propuesta**; puedes descartarla. Si la página cambió desde que se generó la propuesta, no se aplica. El texto propuesto se trata como texto plano y se escapa antes de insertarlo, nunca como HTML ejecutable. Aún no se editan los bloques de hoja de cálculo incrustados. El historial no se guarda en PostgreSQL ni en el navegador: desaparece al recargar o cerrar sesión, pero se conserva al ocultar el panel. Las respuestas se muestran completas al terminar la generación, no token a token.
 
 ## Preparar Ollama
 
@@ -54,10 +54,34 @@ OLLAMA_BASE_URL=http://127.0.0.1:11434
 
 Arranca o reinicia el backend (`bun run server:dev`) y el frontend (`bun run dev`). Se requiere la sesión web habitual de ntbk. Esta integración no añade soporte a Tauri.
 
+## Activar proveedores en la nube
+
+Configura cada proveedor que quieras ofrecer en el `.env` de la raíz para Docker Compose o en `server/.env` si ejecutas el backend directamente.
+
+| Proveedor | Clave de API | Identificadores de modelos (separados por comas) |
+| --- | --- | --- |
+| OpenAI | `OPENAI_API_KEY` | `OPENAI_MODELS` |
+| Anthropic | `ANTHROPIC_API_KEY` | `ANTHROPIC_MODELS` |
+| Google Gemini | `GOOGLE_GENERATIVE_AI_API_KEY` | `GEMINI_MODELS` |
+
+Para activar un proveedor, añade su clave y los identificadores de los modelos de chat habilitados en tu cuenta que admitan salida estructurada. Las claves y los modelos se configuran para toda la instancia. Las cuentas autenticadas comparten el acceso a los modelos configurados y el consumo se factura a las claves del backend.
+
+Después, en Compose, ejecuta `docker compose up -d --build backend`. Si ejecutas Bun directamente, reinicia el backend. El selector agrupa los modelos por proveedor. El modo local sigue disponible cuando Ollama está conectado.
+
+Si eliges un modelo en la nube, el proveedor recibe los mensajes del chat. Para enviar también el título y el contenido de la página abierta, marca **Incluir la página actual al enviar**. Cambiar de proveedor inicia una conversación nueva. Si falla el proveedor elegido, el chat muestra el error.
+
+## Usar tu plan de ChatGPT
+
+En una instalación web local, abre Note Fast en `http://127.0.0.1:1420` y entra en **Ajustes → ChatGPT → Continuar con ChatGPT**. Autoriza el uso del plan en OpenAI y vuelve a Note Fast. En el Asistente, elige un modelo del grupo **ChatGPT · mi plan**. La lista se obtiene de la cuenta vinculada. El acceso depende de la cuenta, el plan y el espacio de trabajo que elijas.
+
+Si actualizas una instalación existente, ejecuta las migraciones para crear la tabla de conexiones. Con Compose puedes ejecutar `docker compose up -d --build`; si ejecutas el backend directamente, usa `bun run server:migrate` antes de reiniciarlo.
+
+Ajustes permite volver a autorizar o desconectar la cuenta. Las credenciales OAuth se cifran en PostgreSQL con una clave derivada del secreto del backend y se vinculan a tu cuenta de Note Fast. Mantén el mismo `BETTER_AUTH_SECRET` entre reinicios. Esta opción se ofrece en la versión web local, con orígenes de loopback y el backend en modo de desarrollo. [Flujo oficial de OpenAI](https://developers.openai.com/siwc/token-sharing-open-source)
+
 ## Usar el chat
 
 1. Inicia sesión y abre **Asistente**.
-2. Elige un modelo instalado; **Actualizar modelos** vuelve a consultar Ollama.
+2. Elige un modelo; **Actualizar modelos** vuelve a consultar el catálogo del backend y los modelos instalados en Ollama.
 3. Escribe y envía el mensaje. La primera respuesta puede tardar mientras se carga el modelo.
 4. **Detener** cancela la petición y recupera el borrador. Una respuesta fallida también recupera el borrador para reenviarlo sin duplicar el mensaje.
 5. **Nueva conversación** borra el historial de este panel.

@@ -16,5 +16,9 @@ export async function migrateNotebook(database: Pick<Pool, 'query'>) {
       PRIMARY KEY (user_id, id)
     );
     ALTER TABLE user_file ADD COLUMN IF NOT EXISTS unreferenced_since TIMESTAMPTZ;
+    CREATE TABLE IF NOT EXISTS user_chatgpt (
+      user_id TEXT PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,
+      credential TEXT NOT NULL
+    );
   `)
 }

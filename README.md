@@ -9,7 +9,7 @@ A digital notebook with rich-text pages organized into independent notebooks, of
 - Embedded charts and spreadsheets with formulas and multiple sheets.
 - Inline images and downloadable PDF attachments (10 MiB per file, 100 MiB per account).
 - Installable web app with offline editing and automatic sync; conflicting page edits keep both versions.
-- Collapsible assistant chat using local Ollama models, with confirmed text proposals for the current page. Embedded spreadsheet editing is not yet supported. See [Ollama setup](docs/ollama.md).
+- Collapsible assistant chat with local Ollama and optional OpenAI, Anthropic, and Google Gemini models, with confirmed text proposals for the current page. Embedded spreadsheet editing is not yet supported. See [assistant setup](docs/ollama.md).
 - Autosave, a 30-day trash, and light/dark themes.
 - A customizable cover for each notebook with a title, description, icon, favorites, and its pages.
 - Notebook backup and restore, plus per-page HTML and PDF export (via the browser print dialog).
@@ -88,7 +88,7 @@ adding catch-all barrel files.
 
 ### Desktop
 
-The desktop app shares the same frontend, accounts, and cloud sync as the web app, storing notebooks and attachments locally in SQLite (`sqlite:ntbk.db`). Desktop builds connect to `http://127.0.0.1:3000` by default (the local Compose server). To ship builds that connect to a shared server, set the GitHub Actions repository variable `VITE_API_URL` to its HTTPS origin. A local build can set the same variable at build time. The sign-in screen exposes a custom origin under **Configuración del servidor**. Include the Tauri origins (`tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`) in the backend's `APP_ORIGINS`. The Ollama assistant panel is currently web-only.
+The desktop app shares the same frontend, accounts, and cloud sync as the web app, storing notebooks and attachments locally in SQLite (`sqlite:ntbk.db`). Desktop builds connect to `http://127.0.0.1:3000` by default (the local Compose server). To ship builds that connect to a shared server, set the GitHub Actions repository variable `VITE_API_URL` to its HTTPS origin. A local build can set the same variable at build time. The sign-in screen exposes a custom origin under **Configuración del servidor**. Include the Tauri origins (`tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`) in the backend's `APP_ORIGINS`. The assistant panel is currently web-only.
 
 Published downloads are linked from the web sign-in screen and Settings. They come from the latest GitHub Release:
 

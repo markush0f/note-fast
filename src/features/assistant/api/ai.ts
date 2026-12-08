@@ -14,6 +14,14 @@ const errors: Record<string, string> = {
   ollama_busy: 'Ollama está ocupado. Espera unos instantes y vuelve a intentarlo.',
   ollama_timeout: 'Ollama ha tardado demasiado. Prueba con un modelo más pequeño o reinténtalo cuando termine de cargar.',
   ollama_invalid_response: 'El modelo no ha devuelto una respuesta de texto válida. Prueba con otro modelo.',
+  ai_model_unavailable: 'Este modelo ya no está disponible. Actualiza la lista o elige otro.',
+  ai_access_denied: 'El proveedor rechazó el acceso. Revisa la clave y los permisos del modelo en el backend.',
+  ai_busy: 'Se alcanzó un límite de uso. Espera unos instantes y vuelve a intentarlo.',
+  ai_timeout: 'El proveedor ha tardado demasiado. Vuelve a intentarlo.',
+  ai_invalid_response: 'El modelo no ha devuelto una respuesta válida. Prueba con otro modelo.',
+  ai_unavailable: 'No se pudo obtener una respuesta del proveedor. Vuelve a intentarlo.',
+  chatgpt_reconnect: 'Vuelve a conectar tu cuenta de ChatGPT en Ajustes y comprueba que hayas autorizado el uso de tu plan.',
+  chatgpt_local_only: 'La conexión con ChatGPT está disponible en la instalación web local.',
   invalid_chat: 'La conversación es demasiado larga o no es válida. Inicia una conversación nueva.',
   request_too_large: 'La conversación es demasiado larga. Inicia una conversación nueva.',
 };
@@ -31,14 +39,49 @@ async function request(path: string, userId: string, signal: AbortSignal, body?:
   return response.json();
 }
 
-export async function listModels(userId: string, signal: AbortSignal): Promise<string[]> {
+export type ModelDetails = { labels: Record<string, string>; chatgptUnavailable: boolean };
+
+export async function listModels(userId: string, signal: AbortSignal, details?: (value: ModelDetails) => void): Promise<string[]> {
   const data = await request('/api/ai/models', userId, signal);
   if (!Array.isArray(data.models) || !data.models.every((model: unknown) => typeof model === 'string')) throw new Error('Lista de modelos no válida.');
+  details?.({
+    labels: Object.fromEntries(data.models.flatMap((id: string) => typeof data.labels?.[id] === 'string' ? [[id, data.labels[id]]] : [])),
+    chatgptUnavailable: data.chatgptUnavailable === true,
+  });
   return data.models;
 }
 
 export async function sendChat(userId: string, model: string, messages: ChatMessage[], signal: AbortSignal, page?: PageContext): Promise<ChatReply> {
   const data = await request('/api/ai/chat', userId, signal, { model, messages, ...(page ? { page: { title: page.title, content: page.content } } : {}) });
-  if (data.message?.role !== 'assistant' || typeof data.message.content !== 'string' || (data.proposal !== null && (!data.proposal || !['append', 'replace'].includes(data.proposal.action) || typeof data.proposal.content !== 'string' || typeof data.proposal.reason !== 'string'))) throw new Error('Ollama no ha devuelto una respuesta válida.');
+  if (data.message?.role !== 'assistant' || typeof data.message.content !== 'string' || (data.proposal !== null && (!data.proposal || !['append', 'replace'].includes(data.proposal.action) || typeof data.proposal.content !== 'string' || typeof data.proposal.reason !== 'string'))) throw new Error('El asistente no ha devuelto una respuesta válida.');
   return { message: { role: 'assistant', content: data.message.content }, proposal: data.proposal };
+}
+
+export interface ChatGPTStatus {
+  connected: boolean;
+  email?: string;
+  planEnabled: boolean;
+}
+
+export async function chatgptStatus(userId: string, signal: AbortSignal): Promise<ChatGPTStatus | null> {
+  const response = await fetch('/api/chatgpt/status', {
+    credentials: 'include', signal, headers: { 'X-Notebook-User': userId },
+  });
+  if (response.status === 404 || response.status === 403) return null;
+  if (!response.ok) throw new Error('No se pudo consultar la conexión con ChatGPT.');
+  return response.json();
+}
+
+export async function startChatGPT(userId: string, signal: AbortSignal) {
+  const data = await request('/api/chatgpt/connect', userId, signal, {});
+  const url = new URL(data.url);
+  if (url.origin !== 'https://auth.openai.com' || url.pathname !== '/api/accounts/authorize') {
+    throw new Error('La dirección de autorización de ChatGPT no es válida.');
+  }
+  window.location.assign(url.href);
+}
+
+export async function disconnectChatGPT(userId: string, signal: AbortSignal): Promise<boolean> {
+  const data = await request('/api/chatgpt/disconnect', userId, signal, {});
+  return data.revoked === true;
 }

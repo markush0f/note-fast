@@ -1,3 +1,17 @@
+const CLOUD_PROVIDERS = [
+  ['openai', 'OPENAI_API_KEY', 'OPENAI_MODELS'],
+  ['anthropic', 'ANTHROPIC_API_KEY', 'ANTHROPIC_MODELS'],
+  ['google', 'GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_MODELS'],
+] as const
+
+export type CloudProvider = {
+  id: typeof CLOUD_PROVIDERS[number][0]
+  apiKey: string
+  models: string[]
+}
+
+export const MODEL_ID_PATTERN = /^[\w./:-]{1,200}$/
+
 export interface Config {
   port: number
   host: string
@@ -7,6 +21,7 @@ export interface Config {
   origins: string[]
   production: boolean
   ollamaBaseUrl: string
+  cloudProviders: CloudProvider[]
   smtp?: { url: string; from: string; resetOrigin: string }
 }
 
@@ -44,6 +59,15 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
   const authUrl = origin(required(env, 'BETTER_AUTH_URL'), 'BETTER_AUTH_URL', production)
   const origins = required(env, 'APP_ORIGINS').split(',').map((value) => origin(value.trim(), 'APP_ORIGINS', production, true))
   const ollamaBaseUrl = origin(env.OLLAMA_BASE_URL?.trim() || 'http://127.0.0.1:11434', 'OLLAMA_BASE_URL', false)
+  const cloudProviders = CLOUD_PROVIDERS.flatMap(([id, keyName, modelsName]) => {
+    const apiKey = env[keyName]?.trim()
+    const modelList = env[modelsName]?.trim()
+    if (!apiKey && !modelList) return []
+    if (!apiKey || !modelList) throw new Error(`Configura ${keyName} y ${modelsName}`)
+    const models = [...new Set(modelList.split(',').map(model => model.trim()))]
+    if (!models.every(model => MODEL_ID_PATTERN.test(model))) throw new Error(`${modelsName} contiene un identificador de modelo no válido`)
+    return [{ id, apiKey, models }]
+  })
   const smtpUrl = env.SMTP_URL?.trim()
   const smtpFrom = env.SMTP_FROM?.trim()
   if (smtpUrl || smtpFrom) {
@@ -52,5 +76,5 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     try { url = new URL(smtpUrl) } catch { throw new Error('SMTP_URL no válida') }
     if (!['smtp:', 'smtps:'].includes(url.protocol) || !url.hostname || url.search || url.hash || !['', '/'].includes(url.pathname)) throw new Error('SMTP_URL debe usar smtp: o smtps:')
   }
-  return { port, host: env.HOST?.trim() || '127.0.0.1', databaseUrl, authSecret, authUrl, origins: [...new Set(origins)], production, ollamaBaseUrl, ...(smtpUrl && smtpFrom ? { smtp: { url: smtpUrl, from: smtpFrom, resetOrigin: origin(env.PASSWORD_RESET_URL?.trim() || origins.find(value => !TAURI_ORIGINS.has(value)) || authUrl, 'PASSWORD_RESET_URL', production) } } : {}) }
+  return { port, host: env.HOST?.trim() || '127.0.0.1', databaseUrl, authSecret, authUrl, origins: [...new Set(origins)], production, ollamaBaseUrl, cloudProviders, ...(smtpUrl && smtpFrom ? { smtp: { url: smtpUrl, from: smtpFrom, resetOrigin: origin(env.PASSWORD_RESET_URL?.trim() || origins.find(value => !TAURI_ORIGINS.has(value)) || authUrl, 'PASSWORD_RESET_URL', production) } } : {}) }
 }

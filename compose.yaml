@@ -4,7 +4,7 @@ x-backend: &backend
   build:
     context: .
     target: backend
-  environment:
+  environment: &backend-environment
     NODE_ENV: development
     HOST: 0.0.0.0
     PORT: "3000"
@@ -50,6 +50,14 @@ services:
 
   backend:
     <<: *backend
+    environment:
+      <<: *backend-environment
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODELS: ${OPENAI_MODELS:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODELS: ${ANTHROPIC_MODELS:-}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      GEMINI_MODELS: ${GEMINI_MODELS:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     entrypoint: ["bun", "server/docker/watch.ts"]

@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp } from '../src/app'
+import type { CloudProvider } from '../src/config'
 import type { Auth } from '../src/auth'
 import type { Pool } from 'pg'
 
 const upstream = vi.fn<typeof fetch>()
 const headers = { Origin: 'http://localhost:1420', Cookie: 'session=ana', 'X-Notebook-User': 'ana', 'Content-Type': 'application/json' }
 const chat = { model: 'llama3.2:latest', messages: [{ role: 'user', content: 'Hola' }] }
-function setup() {
+function setup(cloudProviders: CloudProvider[] = []) {
   return createApp({
     auth: { handler: vi.fn(), api: { getSession: async ({ headers }: { headers: Headers }) => headers.get('Cookie') === 'session=ana' ? { user: { id: 'ana' } } : null } } as unknown as Pick<Auth, 'handler' | 'api'>,
     database: {} as Pool, checkDatabase: async () => {},
-    config: { authUrl: 'http://localhost:3000', origins: ['http://localhost:1420'], ollamaBaseUrl: 'http://ollama:11434' },
+    config: { authUrl: 'http://localhost:3000', origins: ['http://localhost:1420'], ollamaBaseUrl: 'http://ollama:11434', cloudProviders },
   })
 }
 beforeEach(() => { upstream.mockReset(); vi.stubGlobal('fetch', upstream) })
@@ -144,5 +145,48 @@ describe('proxy de Ollama', () => {
     expect((await first).status).toBe(200)
     upstream.mockResolvedValueOnce(Response.json({ message: { content: JSON.stringify({ reply: 'Otra respuesta', proposal: { action: 'none', content: '', reason: '' } }) } }))
     expect((await app.request('/api/ai/chat', { method: 'POST', headers, body: JSON.stringify(chat) })).status).toBe(200)
+  })
+})
+
+describe('proveedores configurados con AI SDK', () => {
+  const proposal = { action: 'append', content: 'Texto nuevo', reason: 'Petición del usuario' }
+  const text = JSON.stringify({ reply: 'Propuesta preparada.', proposal })
+
+  it.each([
+    {
+      id: 'openai', model: 'gpt-4.1-mini', url: 'https://api.openai.com/v1/responses', authHeader: 'authorization', credential: 'Bearer test-key',
+      body: { output: [{ type: 'message', id: 'msg_1', role: 'assistant', content: [{ type: 'output_text', text, annotations: [] }] }] },
+    },
+    {
+      id: 'anthropic', model: 'claude-sonnet-4-6', url: 'https://api.anthropic.com/v1/messages', authHeader: 'x-api-key', credential: 'test-key',
+      body: { type: 'message', content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 10 } },
+    },
+    {
+      id: 'google', model: 'gemini-2.5-flash', url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', authHeader: 'x-goog-api-key', credential: 'test-key',
+      body: { candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }] },
+    },
+  ] as const)('conecta $id y valida la propuesta aunque Ollama esté caído', async ({ id, model, url, authHeader, credential, body }) => {
+    const app = setup([{ id, apiKey: 'test-key', models: [model] }])
+    const selected = `${id}|${model}`
+    upstream.mockRejectedValueOnce(new Error('Ollama offline'))
+    const catalog = await app.request('/api/ai/models', { headers })
+    expect(await catalog.json()).toEqual({ models: [selected] })
+
+    upstream.mockResolvedValueOnce(Response.json(body))
+    const page = { title: 'Proyecto', content: 'Contexto de la nota' }
+    const result = await app.request('/api/ai/chat', { method: 'POST', headers, body: JSON.stringify({ ...chat, model: selected, page }) })
+    expect(await result.json()).toEqual({ message: { role: 'assistant', content: 'Propuesta preparada.' }, proposal })
+    const [requestUrl, options] = upstream.mock.calls[1]
+    expect(String(requestUrl)).toBe(url)
+    expect(new Headers(options?.headers).get(authHeader)).toBe(credential)
+    expect(String(options?.body)).toContain(page.content)
+    expect(String(options?.body)).not.toContain('test-key')
+  })
+
+  it('rechaza modelos de nube fuera del catálogo sin contactar al proveedor', async () => {
+    const app = setup([{ id: 'openai', apiKey: 'test-key', models: ['configured-model'] }])
+    const result = await app.request('/api/ai/chat', { method: 'POST', headers, body: JSON.stringify({ ...chat, model: 'openai|other-model' }) })
+    expect(await result.json()).toEqual({ error: 'ai_model_unavailable' })
+    expect(upstream).not.toHaveBeenCalled()
   })
 })

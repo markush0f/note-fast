@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { fileRoutes } from './files'
-import { ollamaRoutes } from './ollama'
+import { chatgptConnection } from './chatgpt'
+import { assistantRoutes } from './assistant'
 import { cors } from 'hono/cors'
 import { secureHeaders } from 'hono/secure-headers'
 import { bodyLimit } from 'hono/body-limit'
@@ -27,7 +28,7 @@ interface Dependencies {
   auth: Pick<Auth, 'handler' | 'api'>
   checkDatabase: () => Promise<void>
   database: Pick<Pool, 'query' | 'connect'>
-  config: Pick<Config, 'origins' | 'authUrl'> & Partial<Pick<Config, 'ollamaBaseUrl'>>
+  config: Pick<Config, 'origins' | 'authUrl'> & Partial<Pick<Config, 'ollamaBaseUrl' | 'cloudProviders' | 'authSecret' | 'production'>>
 }
 
 export function createApp({ auth, checkDatabase, config, database }: Dependencies) {
@@ -99,7 +100,11 @@ export function createApp({ auth, checkDatabase, config, database }: Dependencie
     await next()
   })
   fileRoutes(app, database, authenticatedUser)
-  ollamaRoutes(app, config.ollamaBaseUrl ?? 'http://127.0.0.1:11434', authenticatedUser)
+  const localChatGPT = config.authSecret && !config.production && config.origins.every(origin => ['127.0.0.1', 'localhost', 'tauri.localhost'].includes(new URL(origin).hostname))
+    ? chatgptConnection(config.authSecret, config.origins, database)
+    : undefined
+  localChatGPT?.register(app, authenticatedUser)
+  assistantRoutes(app, config.ollamaBaseUrl ?? 'http://127.0.0.1:11434', authenticatedUser, config.cloudProviders ?? [], localChatGPT)
 
   app.get('/api/workspace', async (c) => {
     const user = await authenticatedUser(c.req.raw)
