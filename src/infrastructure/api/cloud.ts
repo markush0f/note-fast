@@ -28,13 +28,15 @@ export function getServerURL(): string {
   const stored = safeStorage()?.getItem(SERVER_URL_KEY);
   if (stored !== null && stored !== undefined) return stored;
   const fallback = (import.meta.env.VITE_API_URL as string | undefined)?.trim() ?? "";
-  return fallback ? normalizeServerURL(fallback) : "";
+  return fallback ? normalizeServerURL(fallback) : import.meta.env.PROD ? "http://127.0.0.1:3000" : "";
 }
 
 export function setServerURL(raw: string): string {
   const normalized = normalizeServerURL(raw);
+  const previous = getServerURL();
   if (normalized) safeStorage()?.setItem(SERVER_URL_KEY, normalized);
   else safeStorage()?.removeItem(SERVER_URL_KEY);
+  if (getServerURL() !== previous) clearAuthToken();
   return normalized;
 }
 

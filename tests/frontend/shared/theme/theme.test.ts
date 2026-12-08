@@ -26,12 +26,19 @@ describe("appearance preference", () => {
     expect(getInitialTheme()).toBe("light");
   });
   it("applies and caches each appearance", () => {
-    applyTheme("dark");
-    expect(document.documentElement.dataset.theme).toBe("dark");
-    expect(getInitialTheme()).toBe("dark");
-    applyTheme("light");
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(getInitialTheme()).toBe("light");
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    document.head.append(meta);
+    try {
+      applyTheme("dark");
+      expect(document.documentElement.dataset.theme).toBe("dark");
+      expect(getInitialTheme()).toBe("dark");
+      expect(meta.content).toBe('#1c142d');
+      applyTheme("light");
+      expect(document.documentElement.dataset.theme).toBe("light");
+      expect(getInitialTheme()).toBe("light");
+      expect(meta.content).toBe('#fefcff');
+    } finally { meta.remove(); }
   });
   it("still changes the appearance if the first-paint cache is blocked", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {

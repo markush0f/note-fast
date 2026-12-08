@@ -28,7 +28,7 @@ export default function BlockDialog({ initial, onApply, onClose }: { initial: Bl
   const apply = (data: BlockData) => { const message = onApply(data); if (message) setError(message); else onClose(); };
   return createPortal(<div onKeyDown={event => { if ((event.ctrlKey || event.metaKey) && (event.key.toLowerCase() === 'k' || (event.altKey && event.key.toLowerCase() === 'n'))) event.stopPropagation(); }}><Dialog wide title={'series' in initial ? 'Editar gráfica' : 'Editar hoja de cálculo'} onClose={close}>
     <div className="mb-3 flex justify-end"><button className={fieldClass} onClick={close}>Cancelar</button></div>
-    {error && <p role="alert" className="mb-3 text-sm text-red-600">{error}</p>}
+    {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
     {'series' in initial ? <ChartForm initial={initial} onDirty={() => { dirty.current = true; }} onApply={apply} busy={false} /> : <LoadBoundary><LazySheet initial={initial} onDirty={() => { dirty.current = true; }} onApply={apply} /></LoadBoundary>}
   </Dialog></div>, document.body);
 }

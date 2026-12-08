@@ -26,9 +26,14 @@ pub fn run() {
         },
     ];
 
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let mut builder = tauri::Builder::default();
+    if context.config().plugins.0.contains_key("updater") {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+
+    builder
         .invoke_handler(tauri::generate_handler![desktop_update_is_manual])
-        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .plugin(
             tauri_plugin_opener::Builder::new()
@@ -40,6 +45,6 @@ pub fn run() {
                 .add_migrations("sqlite:ntbk.db", migrations)
                 .build(),
         )
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("No se pudo iniciar ntbk");
 }

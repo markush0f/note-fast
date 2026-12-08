@@ -33,7 +33,7 @@ export default function FileExplorer(props: Props) {
   const searchNotebookId = notebooks.some(book => book.id === props.searchNotebookId) ? props.searchNotebookId : '';
   const filtering = Boolean(query.trim() || favorites || searchNotebookId);
   const results = filtering ? filterNotes(searchNotebookId ? notes.filter(note => note.notebookId === searchNotebookId) : notes, query, favorites) : [];
-  const highlighted = (excerpt: NonNullable<ReturnType<typeof searchExcerpt>>) => <>{excerpt.before}<mark className="rounded bg-amber-200 px-0.5 text-stone-950">{excerpt.match}</mark>{excerpt.after}</>;
+  const highlighted = (excerpt: NonNullable<ReturnType<typeof searchExcerpt>>) => <>{excerpt.before}<mark className="rounded bg-selection px-0.5 font-semibold text-ink">{excerpt.match}</mark>{excerpt.after}</>;
   const resetDrag = () => { setDraggedId(null); setDropTarget(null); };
   const noteRows = (values: Note[], showNotebook = false) => values.map(note => {
     const title = note.title || 'Sin título';

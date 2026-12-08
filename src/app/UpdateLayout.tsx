@@ -97,7 +97,7 @@ export default function UpdateLayout({ children, beforeApply }: { children: Reac
   return (
     <div ref={layoutRef} className="flex h-dvh flex-col overflow-hidden">
       {update && (
-        <section aria-label="Actualización de la app" className={`shrink-0 border-b border-line px-3 py-2 sm:px-5 ${dismissed ? 'bg-surface' : 'border-b-2 border-b-blue-500 bg-update'}`}>
+        <section aria-label="Actualización de la app" className={`shrink-0 border-b border-line px-3 py-2 sm:px-5 ${dismissed ? 'bg-surface' : 'border-b-2 border-b-primary bg-update'}`}>
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
             {!dismissed && (
               <div role="status" className="mr-auto text-sm text-ink">

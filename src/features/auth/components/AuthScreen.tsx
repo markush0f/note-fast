@@ -10,7 +10,7 @@ export default function AuthScreen({ onAuthenticated, resetToken, onResetClosed 
   const [recover, setRecover] = useState(false);
   const [notice, setNotice] = useState('');
   const [resetDone, setResetDone] = useState(false);
-  const [serverUrl, setServerUrl] = useState(() => (desktop ? getServerURL() || (import.meta.env.DEV ? "" : "http://127.0.0.1:3000") : ""));
+  const [serverUrl, setServerUrl] = useState(getServerURL);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,10 +22,7 @@ export default function AuthScreen({ onAuthenticated, resetToken, onResetClosed 
     setBusy(true);
     setError("");
     try {
-      if (desktop) {
-        if (!import.meta.env.DEV && !serverUrl.trim()) throw new Error("Indica la URL del servidor de ntbk.");
-        setServerURL(serverUrl);
-      }
+      if (desktop && serverUrl !== getServerURL()) setServerURL(serverUrl);
       if (resetToken) {
         await resetPassword(resetToken, password);
         setPassword(''); setResetDone(true);
@@ -42,7 +39,7 @@ export default function AuthScreen({ onAuthenticated, resetToken, onResetClosed 
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : "";
       setError(
-        message.startsWith("La URL del servidor") || message.startsWith("Indica la URL")
+        message.startsWith("La URL del servidor")
           ? message
           : recover || resetToken ? message || 'No se pudo completar la recuperación.'
           : register
@@ -57,9 +54,13 @@ export default function AuthScreen({ onAuthenticated, resetToken, onResetClosed 
   return <main className="grid min-h-full place-items-center bg-subtle p-5 text-ink">
     <div className="w-full max-w-sm">
     <form onSubmit={submit} className="rounded-lg border border-line bg-surface p-7 shadow-sm">
+      <img src="/icon-192.png" alt="" width={64} height={64} className="mb-3 size-16" />
       <h1 className="mb-2 text-xl font-semibold">Cuaderno</h1>
       <p className="mb-6 text-sm text-muted">{resetToken ? 'Elige una contraseña nueva.' : recover ? 'Te enviaremos un enlace de recuperación.' : register ? "Crea una cuenta para guardar tu cuaderno de forma segura." : "Inicia sesión para acceder a tu cuaderno."}</p>
-      {desktop && <label className="mb-4 block text-sm">Servidor<input required={!import.meta.env.DEV} type="url" placeholder="http://127.0.0.1:3000" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} className="mt-1 block w-full rounded border border-line bg-subtle px-3 py-2" /></label>}
+      {desktop && <details className="mb-4 text-sm text-muted">
+        <summary className="cursor-pointer">Configuración del servidor</summary>
+        <label className="mt-2 block">Servidor personalizado<input type="url" placeholder="Usar el servidor predeterminado" value={serverUrl} onChange={(e) => setServerUrl(e.target.value)} className="mt-1 block w-full rounded border border-line bg-subtle px-3 py-2 text-ink" /></label>
+      </details>}
       {register && <label className="mb-4 block text-sm">Nombre<input required autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className="mt-1 block w-full rounded border border-line bg-subtle px-3 py-2" /></label>}
       {!resetToken && <label className="mb-4 block text-sm">Correo electrónico<input required type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 block w-full rounded border border-line bg-subtle px-3 py-2" /></label>}
       {!recover && !resetDone && <label className="mb-4 block text-sm">{resetToken ? 'Nueva contraseña (mín. 12 caracteres)' : 'Contraseña'}<input required type="password" minLength={register || resetToken ? 12 : undefined} maxLength={128} autoComplete={register || resetToken ? 'new-password' : 'current-password'} value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1 block w-full rounded border border-line bg-subtle px-3 py-2" /></label>}

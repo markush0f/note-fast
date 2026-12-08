@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const isTauriMock = vi.hoisted(() => vi.fn(() => false));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: isTauriMock }));
 
-import { apiFetch, apiURL, clearAuthToken, getServerURL, normalizeServerURL, setServerURL } from '../../../../src/infrastructure/api/cloud';
+import { apiFetch, apiURL, getServerURL, normalizeServerURL, setServerURL } from '../../../../src/infrastructure/api/cloud';
 
 beforeEach(() => {
   localStorage.clear();
@@ -12,6 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('cloud API client', () => {
@@ -20,6 +21,19 @@ describe('cloud API client', () => {
     expect(normalizeServerURL('')).toBe('');
     expect(() => normalizeServerURL('https://ntbk.example.com/api')).toThrow();
     expect(() => normalizeServerURL('ftp://ntbk.example.com')).toThrow();
+  });
+
+  it('uses the local server in packaged desktop builds unless another origin is configured', () => {
+    isTauriMock.mockReturnValue(true);
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('VITE_API_URL', '');
+    expect(apiURL('/api/me')).toBe('http://127.0.0.1:3000/api/me');
+    vi.stubEnv('VITE_API_URL', 'https://ntbk.example.com/');
+    expect(getServerURL()).toBe('https://ntbk.example.com');
+    setServerURL('https://other.example.com');
+    expect(getServerURL()).toBe('https://other.example.com');
+    setServerURL('');
+    expect(getServerURL()).toBe('https://ntbk.example.com');
   });
 
   it('uses relative URLs on web and configured origin with bearer auth on Tauri', async () => {
@@ -41,9 +55,10 @@ describe('cloud API client', () => {
     const headers = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
     expect(headers.get('Authorization')).toBe('Bearer tok-123');
 
-    clearAuthToken();
+    setServerURL('https://other.example.com');
     fetchMock.mockResolvedValueOnce(new Response('{}', { status: 200 }));
     await apiFetch('/api/me');
+    expect(fetchMock.mock.calls[2]?.[0]).toBe('https://other.example.com/api/me');
     expect(new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get('Authorization')).toBeNull();
   });
 });

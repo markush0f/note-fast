@@ -15,6 +15,7 @@ import {
   WarningCircle,
   Download,
   MoreHoriz,
+  NavArrowDown,
   Refresh,
   Book,
   Palette,
@@ -115,6 +116,7 @@ export default function App() {
   const [syncMessage, setSyncMessage] = useState('');
   const [query, setQuery] = useState("");
   const [searchNotebookId, setSearchNotebookId] = useState('');
+  const searchNotebook = notebooks.find(book => book.id === searchNotebookId);
   const [favorites, setFavorites] = useState(false);
   const [mobileEditor, setMobileEditor] = useState(false);
   const [sidebarVisible, setSidebarVisible] = useState(true);
@@ -470,13 +472,27 @@ export default function App() {
             <Star size={16} fill={favorites ? "currentColor" : "none"} />
           </Button>
         </div>
-        {notebooks.length > 0 && <label className="mx-4 mb-2 flex items-center gap-2 text-xs text-muted">
-          <span>Buscar en</span>
-          <select className="min-w-0 flex-1 rounded border border-line bg-surface px-2 py-1 text-ink" value={notebooks.some(book => book.id === searchNotebookId) ? searchNotebookId : ''} onChange={event => setSearchNotebookId(event.target.value)}>
-            <option value="">Todos los cuadernos</option>
-            {notebooks.map(book => <option key={book.id} value={book.id}>{book.name}</option>)}
-          </select>
-        </label>}
+        {notebooks.length > 0 && <details className="group mx-4 mb-2 shrink-0 text-xs" onKeyDown={event => {
+          if (event.key !== 'Escape' || !event.currentTarget.open) return;
+          event.stopPropagation();
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector('summary')?.focus();
+        }}>
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded border border-line bg-surface px-2 py-1.5 text-ink focus-visible:outline-2 focus-visible:outline-strong [&::-webkit-details-marker]:hidden">
+            <span className="text-muted">Buscar en</span>
+            <span className="min-w-0 flex-1 truncate">{searchNotebook?.name ?? 'Todos los cuadernos'}</span>
+            <NavArrowDown size={14} className="shrink-0 group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <ul className="mt-1 max-h-40 list-none overflow-y-auto rounded border border-line bg-surface p-1" aria-label="Filtrar por cuaderno">
+            {[{ id: '', name: 'Todos los cuadernos' }, ...notebooks].map(book => (
+              <li key={book.id}><Button variant="menu" className="w-full aria-pressed:bg-selection" aria-pressed={(searchNotebook?.id ?? '') === book.id} onClick={event => {
+                setSearchNotebookId(book.id);
+                const details = event.currentTarget.closest('details');
+                if (details) { details.open = false; details.querySelector('summary')?.focus(); }
+              }}>{book.name}</Button></li>
+            ))}
+          </ul>
+        </details>}
         <FileExplorer
           notes={notes}
           notebooks={notebooks}

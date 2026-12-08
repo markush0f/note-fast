@@ -2,26 +2,26 @@
 
 @theme {
   --font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
-  --color-ink: #30302e;
-  --color-secondary: #57534e;
-  --color-muted: #777772;
-  --color-faint: #a8a29e;
-  --color-line: #eaeae7;
-  --color-strong: #a8a29e;
-  --color-hover: #efefec;
-  --color-sidebar: #f9f9f7;
-  --color-selection: #eaeae5;
-  --color-surface: #ffffff;
-  --color-soft: #f5f5f4;
-  --color-subtle: #fafaf9;
-  --color-primary: #292524;
-  --color-primary-hover: #0c0a09;
+  --color-ink: #211439;
+  --color-secondary: #4a3866;
+  --color-muted: #66577c;
+  --color-faint: #736384;
+  --color-line: #e5dcf2;
+  --color-strong: #8867a8;
+  --color-hover: #f1e8fc;
+  --color-sidebar: #f8f2ff;
+  --color-selection: #e8d8ff;
+  --color-surface: #fefcff;
+  --color-soft: #f4edfb;
+  --color-subtle: #faf6ff;
+  --color-primary: #6c2bd9;
+  --color-primary-hover: #5620b3;
   --color-on-primary: #ffffff;
-  --color-folder: #92400e;
-  --color-danger: #991b1b;
-  --color-danger-soft: #fef2f2;
-  --color-overlay: #00000033;
-  --color-update: #eff6ff;
+  --color-folder: #6937a4;
+  --color-danger: #ac2338;
+  --color-danger-soft: #fff0f2;
+  --color-overlay: #180e303d;
+  --color-update: #f0e5ff;
 }
 
 @layer base {
@@ -30,26 +30,26 @@
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --color-ink: #e5e7eb;
-    --color-secondary: #c4c7ce;
-    --color-muted: #a1a4aa;
-    --color-faint: #858b95;
-    --color-line: #36383e;
-    --color-strong: #737984;
-    --color-hover: #303236;
-    --color-sidebar: #18191b;
-    --color-selection: #36383c;
-    --color-surface: #1d1e20;
-    --color-soft: #2c2e33;
-    --color-subtle: #252629;
-    --color-primary: #e5e7eb;
-    --color-primary-hover: #ffffff;
-    --color-on-primary: #18191b;
-    --color-folder: #e0b875;
-    --color-danger: #fca5a5;
-    --color-danger-soft: #3f2020;
-    --color-overlay: #00000099;
-    --color-update: #172554;
+    --color-ink: #f1e7ff;
+    --color-secondary: #ddcdee;
+    --color-muted: #b7a5cd;
+    --color-faint: #a894be;
+    --color-line: #3c2b54;
+    --color-strong: #9476b5;
+    --color-hover: #332348;
+    --color-sidebar: #150f24;
+    --color-selection: #482d68;
+    --color-surface: #1c142d;
+    --color-soft: #2e2043;
+    --color-subtle: #231933;
+    --color-primary: #be96ff;
+    --color-primary-hover: #d3b6ff;
+    --color-on-primary: #201137;
+    --color-folder: #c4a0f4;
+    --color-danger: #ff9aab;
+    --color-danger-soft: #492035;
+    --color-overlay: #080411b8;
+    --color-update: #382357;
   }
 }
 
