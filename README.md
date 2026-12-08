@@ -131,6 +131,17 @@ bun run desktop:build
 
 Build on the target platform. Bundles are generated in `src-tauri/target/release/bundle/`.
 
+#### Validate Windows x64
+
+The **Windows installer** job in [CI](.github/workflows/ci.yml) builds and silently installs the NSIS package on a hosted Windows runner. Download the `ntbk-windows-x64` artifact for the candidate commit to test on clean Windows 10 22H2 and Windows 11 x64 machines.
+
+1. Install as a standard user, verify WebView2 setup if the runtime is missing, and launch ntbk from the Start menu.
+2. Set a test server under **Configuración del servidor**, sign in, and sync a note with an attachment. Go offline, edit the note, exit, and reopen ntbk. Check the saved edit and attachment, reconnect, and confirm the edit reaches the web app. Verify all three zoom shortcuts.
+3. Use Windows PowerShell 5.1 to download the public installer to an empty folder with `-OutputDirectory`. Verify the filename and test the web app's Windows download link. Install v0.1.1, create a test notebook, and run the candidate installer over it. Verify the notebook is still accessible.
+4. Build two successive versions with the same test updater key, an isolated HTTPS manifest endpoint, and `VITE_DESKTOP_UPDATER=true`. Install the older build, publish the newer signed updater artifact and manifest to that endpoint, then verify the in-app update installs, restarts ntbk, and preserves the notebook.
+
+Record the Windows version, tested commit, and result for each check. The hosted runner checks packaging and silent installation. The desktop checks above cover the interactive Windows experience.
+
 ## Stack and storage
 
 React 19, TypeScript, Vite, Tailwind CSS 4, Tiptap, Recharts, and Univer Sheets. The backend uses Bun, Hono, Better Auth, and PostgreSQL; the desktop app uses Tauri 2 and SQLite.

@@ -37,3 +37,41 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://ntbk:ntbk_test@127.0.0.1:5432/ntbk_test
       - run: bun run build
+
+  windows-installer:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.13
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: bun install --frozen-lockfile
+      - run: bun run desktop:build --target x86_64-pc-windows-msvc --bundles nsis
+      - name: Verify the NSIS installer
+        shell: pwsh
+        run: |
+          $bundle = 'src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis'
+          $installers = @(Get-ChildItem -LiteralPath $bundle -Filter '*-setup.exe' -File)
+          if ($installers.Count -ne 1 -or $installers[0].Length -eq 0) {
+            throw 'Expected one non-empty Windows x64 NSIS installer.'
+          }
+          $artifact = Join-Path $env:RUNNER_TEMP 'ntbk-windows-x64-setup.exe'
+          Copy-Item -LiteralPath $installers[0].FullName -Destination $artifact
+          $installDir = Join-Path $env:RUNNER_TEMP 'ntbk-smoke'
+          $setup = Start-Process -FilePath $artifact -ArgumentList "/S /D=$installDir" -Wait -PassThru
+          if ($setup.ExitCode -ne 0 -or -not (Test-Path -LiteralPath (Join-Path $installDir 'ntbk.exe') -PathType Leaf)) {
+            throw "NSIS installation failed (exit code $($setup.ExitCode))."
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ntbk-windows-x64
+          path: ${{ runner.temp }}/ntbk-windows-x64-setup.exe
+          if-no-files-found: error
