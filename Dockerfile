@@ -14,11 +14,22 @@ EXPOSE 3000
 ENTRYPOINT ["bun", "server/docker/entrypoint.ts"]
 CMD ["start"]
 
-FROM dependencies AS frontend-build
+FROM dependencies AS frontend-source
 COPY index.html vite.config.ts tsconfig*.json ./
 COPY public ./public
 COPY src ./src
 COPY tests/frontend ./tests/frontend
+
+FROM frontend-source AS demo-build
+RUN bun --bun run build:demo
+
+FROM nginx:1.28-alpine AS demo
+ENV ALLOWED_ORIGINS="'self'"
+COPY docker/demo.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=demo-build /app/web-dist /usr/share/nginx/html
+EXPOSE 80
+
+FROM frontend-source AS frontend-build
 RUN bun --bun run build
 
 FROM nginx:1.28-alpine AS frontend

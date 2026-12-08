@@ -1,0 +1,12 @@
+name: iranotes-demo
+
+services:
+  iranotes-demo:
+    build:
+      context: .
+      target: demo
+    restart: unless-stopped
+    environment:
+      ALLOWED_ORIGINS: ${DEMO_ALLOWED_ORIGINS:-'self'}
+    ports:
+      - "127.0.0.1:${DEMO_PORT:-8081}:80"

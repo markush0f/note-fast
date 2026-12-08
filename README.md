@@ -1,4 +1,4 @@
-# ntbk
+# IraNotes
 
 A digital notebook with rich-text pages organized into independent notebooks, offline editing, and cloud sync across web and Tauri desktop apps. The interface is currently in Spanish.
 
@@ -40,6 +40,25 @@ docker compose -f compose.yaml -f compose.pwa.yaml up --build -d
 ```
 
 Open the same URL online first and wait for **Sincronizado**. Install from your browser menu if desired. Reopening offline requires the application download to finish (see Settings); remote hosting requires HTTPS. See [offline and attachment details](docs/offline.md).
+
+## Web demo
+
+```sh
+bun run build:demo
+bun run preview:demo
+```
+
+Open the URL printed by Vite. The demo opens directly with fictional notebooks, sample pages and a simulated assistant. Edits and attachments stay in the current browser.
+
+The build writes the static demo to `web-dist/`. Deploy the entire directory as a standalone static site, using `index.html` as its entry point. Keep the `assets/` directory and the other generated files alongside it.
+
+The standalone Docker service builds `web-dist/` from the checked-out source and serves it with Nginx:
+
+```sh
+docker compose -f compose.demo.yaml up -d --build
+```
+
+The demo listens on `http://127.0.0.1:8081` by default. For automatic deploys on push, point your Git-connected hosting service at this repository and use the Dockerfile target `demo` on port 80. For a Compose deployment, select `compose.demo.yaml`. Set `DEMO_ALLOWED_ORIGINS` to a space-separated list of origins if you want to embed the demo elsewhere.
 
 ## Development
 
@@ -88,7 +107,9 @@ adding catch-all barrel files.
 
 ### Desktop
 
-The desktop app shares the same frontend, accounts, and cloud sync as the web app, storing notebooks and attachments locally in SQLite (`sqlite:ntbk.db`). Desktop builds connect to `http://127.0.0.1:3000` by default (the local Compose server). To ship builds that connect to a shared server, set the GitHub Actions repository variable `VITE_API_URL` to its HTTPS origin. A local build can set the same variable at build time. The sign-in screen exposes a custom origin under **Configuración del servidor**. Include the Tauri origins (`tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`) in the backend's `APP_ORIGINS`. The assistant panel is currently web-only.
+Zoom the whole interface with `Ctrl` + `+` / `-`, or `Ctrl` + `0` to reset. On macOS, use `⌘` instead.
+
+The desktop app shares the same frontend, accounts, and cloud sync as the web app, storing notebooks and attachments locally in SQLite (`sqlite:ntbk.db`). Desktop builds connect to `http://127.0.0.1:3000` by default (the local Compose server). To ship builds that connect to a shared server, set the GitHub Actions repository variable `VITE_API_URL` to its HTTPS origin. A local build can set the same variable at build time. The sign-in screen exposes a custom origin under **Configuración del servidor**. Include the Tauri origins (`tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`) in the backend's `APP_ORIGINS`. The web and desktop apps share the assistant. Connecting a ChatGPT plan requires a local backend. See [assistant setup](docs/ollama.md#usar-tu-plan-de-chatgpt).
 
 Published downloads are linked from the web sign-in screen and Settings. They come from the latest GitHub Release:
 
@@ -114,7 +135,7 @@ Pass a destination directory as the last argument to save outside the current di
 
 Use `-OutputDirectory` to choose another folder. Both scripts download without installing or running the file. No native package is published for Linux ARM, Windows ARM, mobile, or other systems; use the web app where available.
 
-When an update is ready, ntbk shows an **Actualizar app** banner. In the PWA, close any other ntbk tabs or windows before applying it. If you have the PWA open from before this feature shipped, close and reopen it once to get the banner for future updates.
+When an update is ready, IraNotes shows an **Actualizar app** banner. In the PWA, close any other IraNotes tabs or windows before applying it. If you have the PWA open from before this feature shipped, close and reopen it once to get the banner for future updates.
 
 Official Windows, macOS and AppImage builds install verified updates in-app. The Debian package opens the download page instead. Install the first updater-enabled desktop release manually. Updater signatures are separate from OS code signing; macOS and Windows may still warn about the installers.
 
@@ -135,10 +156,10 @@ Build on the target platform. Bundles are generated in `src-tauri/target/release
 
 The **Windows installer** job in [CI](.github/workflows/ci.yml) builds and silently installs the NSIS package on a hosted Windows runner. Download the `ntbk-windows-x64` artifact for the candidate commit to test on clean Windows 10 22H2 and Windows 11 x64 machines.
 
-1. Install as a standard user, verify WebView2 setup if the runtime is missing, and launch ntbk from the Start menu.
-2. Set a test server under **Configuración del servidor**, sign in, and sync a note with an attachment. Go offline, edit the note, exit, and reopen ntbk. Check the saved edit and attachment, reconnect, and confirm the edit reaches the web app. Verify all three zoom shortcuts.
+1. Install as a standard user, verify WebView2 setup if the runtime is missing, and launch IraNotes from the Start menu.
+2. Set a test server under **Configuración del servidor**, sign in, and sync a note with an attachment. Go offline, edit the note, exit, and reopen IraNotes. Check the saved edit and attachment, reconnect, and confirm the edit reaches the web app. Verify all three zoom shortcuts.
 3. Use Windows PowerShell 5.1 to download the public installer to an empty folder with `-OutputDirectory`. Verify the filename and test the web app's Windows download link. Install v0.1.1, create a test notebook, and run the candidate installer over it. Verify the notebook is still accessible.
-4. Build two successive versions with the same test updater key, an isolated HTTPS manifest endpoint, and `VITE_DESKTOP_UPDATER=true`. Install the older build, publish the newer signed updater artifact and manifest to that endpoint, then verify the in-app update installs, restarts ntbk, and preserves the notebook.
+4. Build two successive versions with the same test updater key, an isolated HTTPS manifest endpoint, and `VITE_DESKTOP_UPDATER=true`. Install the older build, publish the newer signed updater artifact and manifest to that endpoint, then verify the in-app update installs, restarts IraNotes, and preserves the notebook.
 
 Record the Windows version, tested commit, and result for each check. The hosted runner checks packaging and silent installation. The desktop checks above cover the interactive Windows experience.
 
