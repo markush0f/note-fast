@@ -1,7 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 
 // Separate from the legacy notebook: all new records are scoped to an account.
-const DB = 'ntbk-offline';
+const DB = import.meta.env.MODE === 'demo' ? 'ntbk-demo-offline' : 'ntbk-offline';
 
 interface StoredFileRecord { blob: Blob; uploaded: boolean; }
 

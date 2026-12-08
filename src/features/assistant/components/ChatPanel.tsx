@@ -4,6 +4,7 @@ import { Button } from '../../../shared/ui/ui';
 import { listModels, sendChat, type ChatMessage, type ModelDetails, type PageContext, type PageProposal } from '../api/ai';
 
 const providers = [
+  ['demo', 'Demostración'],
   ['ollama', 'Ollama · local'],
   ['openai', 'OpenAI'],
   ['chatgpt', 'ChatGPT · mi plan'],
@@ -50,7 +51,8 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
   const requestRef = useRef<AbortController | null>(null);
 
   const provider = providerFor(model);
-  const isCloud = provider !== 'ollama';
+  const isDemo = provider === 'demo';
+  const isCloud = provider !== 'ollama' && !isDemo;
   const providerName = providers.find(([id]) => id === provider)?.[1];
   const pageId = page?.id;
   const sharePage = Boolean(page && (!isCloud || sharedPageId === pageId));
@@ -93,7 +95,7 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
     }).then(values => {
       if (controller.signal.aborted) return;
       setModels(values);
-      setModel(previous => previous || values.find(name => providerFor(name) === 'ollama') || '');
+      setModel(previous => previous || values.find(name => ['ollama', 'demo'].includes(providerFor(name))) || '');
     }).catch((cause: unknown) => {
       if (controller.signal.aborted) return;
       setModels([]);
@@ -185,7 +187,7 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
           </div>
           {catalogDetails.chatgptUnavailable && <p role="status" className="mt-2 text-xs text-muted">No se pudieron cargar los modelos de ChatGPT. Revisa la conexión en Ajustes o actualiza la lista.</p>}
           {modelsError && <p role="alert" className="mt-2 text-xs leading-relaxed text-danger">{modelsError}</p>}
-          {!loadingModels && !modelsError && !hasLocalModels && <p className="mt-2 text-xs leading-relaxed text-muted">Si quieres usar Ollama, comprueba que esté iniciado y que tenga un modelo instalado (<code>ollama pull llama3.2</code>).</p>}
+          {!loadingModels && !modelsError && !hasLocalModels && import.meta.env.MODE !== 'demo' && <p className="mt-2 text-xs leading-relaxed text-muted">Si quieres usar Ollama, comprueba que esté iniciado y que tenga un modelo instalado (<code>ollama pull llama3.2</code>).</p>}
           {isCloud && page && <label className="mt-3 flex items-center gap-2 text-xs text-secondary">
             <input type="checkbox" checked={sharePage} disabled={busy} onChange={event => setSharedPageId(event.target.checked ? page.id : undefined)} />
             Incluir la página actual al enviar
@@ -236,7 +238,7 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
                 <Button type="submit" variant="primary" className="!rounded-lg !p-2" disabled={!draft.trim() || !model || !models.includes(model) || loadingModels || !userId} aria-label="Enviar mensaje" title="Enviar mensaje"><SendDiagonal size={16} /></Button>}
             </div>
           </form>
-          <p id="chat-notice" className="mt-2.5 text-center text-[10px] leading-relaxed text-muted">{isCloud ? `Los mensajes se envían a ${providerName}.` : 'El asistente usa Ollama.'} {sharePage ? 'Solo se comparte esta página. Los cambios requieren tu confirmación.' : ''} El historial se borra al cambiar de proveedor o recargar.</p>
+          <p id="chat-notice" className="mt-2.5 text-center text-[10px] leading-relaxed text-muted">{isDemo ? 'Las respuestas de la demo son simuladas.' : isCloud ? `Los mensajes se envían a ${providerName}.` : 'El asistente usa Ollama.'} {sharePage && (isDemo ? 'Los cambios requieren tu confirmación.' : 'Solo se comparte esta página. Los cambios requieren tu confirmación.')} El historial se borra al cambiar de proveedor o recargar.</p>
         </div>
       </aside>
     </div>

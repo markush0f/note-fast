@@ -32,7 +32,7 @@ export default function UpdateLayout({ children, beforeApply }: { children: Reac
   }, []);
 
   useEffect(() => {
-    if (!import.meta.env.PROD) return;
+    if (!import.meta.env.PROD || import.meta.env.MODE === 'demo') return;
     if (!isTauri()) {
       if (!('serviceWorker' in navigator)) return;
       return watchWebUpdate(worker => setUpdate(worker ? { apply: () => activateWebUpdate(worker) } : null));

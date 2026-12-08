@@ -1,5 +1,6 @@
 node_modules/
 dist/
+web-dist/
 *.local
 src-tauri/target/
 src-tauri/gen/

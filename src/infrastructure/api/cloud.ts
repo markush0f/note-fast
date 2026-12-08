@@ -50,6 +50,10 @@ export function apiURL(path: string): string {
 }
 
 export async function apiFetch(path: string, init?: RequestInit): Promise<Response> {
+  if (import.meta.env.MODE === 'demo') {
+    const { demoFetch } = await import('./demo');
+    return demoFetch(path, init);
+  }
   if (!isTauri()) return fetch(path, { ...init, credentials: "include" });
   const token = safeStorage()?.getItem(AUTH_TOKEN_KEY);
   let headers = init?.headers;
