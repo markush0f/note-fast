@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ntbk",
+  "productName": "IraNotes",
   "version": "0.2.1",
   "identifier": "app.ntbk.desktop",
   "build": {
@@ -13,12 +13,13 @@
     "windows": [
       {
         "label": "main",
-        "title": "ntbk — Tu espacio para pensar",
+        "title": "IraNotes — Tu espacio para pensar",
         "width": 1320,
         "height": 860,
         "minWidth": 720,
         "minHeight": 540,
-        "dragDropEnabled": false
+        "dragDropEnabled": false,
+        "zoomHotkeysEnabled": true
       }
     ],
     "security": {
@@ -30,6 +31,9 @@
     "targets": "all",
     "shortDescription": "Tu espacio para pensar, sin distracciones",
     "category": "Productivity",
+    "linux": {
+      "deb": { "conflicts": ["ntbk"], "replaces": ["ntbk"] }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

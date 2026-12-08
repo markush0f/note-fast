@@ -93,11 +93,11 @@ jobs:
         with:
           args: ${{ matrix.args }}
           tagName: v__VERSION__
-          releaseName: ntbk v__VERSION__
+          releaseName: IraNotes v__VERSION__
           releaseBody: |
             - Versión visible en Ajustes, búsqueda mejorada, historial local y editor móvil.
             - Sincronización de notas independiente de los adjuntos y recuperación de contraseña si el servidor tiene SMTP.
-            - Desde v0.1.1 de escritorio: exporta primero tu cuaderno. La nueva versión requiere una cuenta en un servidor ntbk; su copia local anterior se puede importar al abrir una cuenta sin cuaderno en el servidor.
+            - Desde v0.1.1 de escritorio: exporta primero tu cuaderno. La nueva versión requiere una cuenta en un servidor de IraNotes; su copia local anterior se puede importar al abrir una cuenta sin cuaderno en el servidor.
             - macOS y Windows pueden mostrar avisos porque los instaladores no tienen firma del sistema operativo.
           releaseDraft: true
           prerelease: false

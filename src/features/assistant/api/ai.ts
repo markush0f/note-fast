@@ -1,3 +1,5 @@
+import { apiFetch } from '../../../infrastructure/api/cloud';
+
 export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
@@ -22,13 +24,14 @@ const errors: Record<string, string> = {
   ai_unavailable: 'No se pudo obtener una respuesta del proveedor. Vuelve a intentarlo.',
   chatgpt_reconnect: 'Vuelve a conectar tu cuenta de ChatGPT en Ajustes y comprueba que hayas autorizado el uso de tu plan.',
   chatgpt_local_only: 'La conexión con ChatGPT está disponible en la instalación web local.',
+  invalid_chatgpt_attempt: 'La autorización caducó. Vuelve a conectar con ChatGPT.',
   invalid_chat: 'La conversación es demasiado larga o no es válida. Inicia una conversación nueva.',
   request_too_large: 'La conversación es demasiado larga. Inicia una conversación nueva.',
 };
 
 async function request(path: string, userId: string, signal: AbortSignal, body?: unknown) {
-  const response = await fetch(path, {
-    method: body ? 'POST' : 'GET', credentials: 'include', signal,
+  const response = await apiFetch(path, {
+    method: body ? 'POST' : 'GET', signal,
     headers: { 'X-Notebook-User': userId, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -64,21 +67,36 @@ export interface ChatGPTStatus {
 }
 
 export async function chatgptStatus(userId: string, signal: AbortSignal): Promise<ChatGPTStatus | null> {
-  const response = await fetch('/api/chatgpt/status', {
-    credentials: 'include', signal, headers: { 'X-Notebook-User': userId },
+  const response = await apiFetch('/api/chatgpt/status', {
+    signal, headers: { 'X-Notebook-User': userId },
   });
   if (response.status === 404 || response.status === 403) return null;
   if (!response.ok) throw new Error('No se pudo consultar la conexión con ChatGPT.');
   return response.json();
 }
 
-export async function startChatGPT(userId: string, signal: AbortSignal) {
-  const data = await request('/api/chatgpt/connect', userId, signal, {});
+export async function startChatGPT(userId: string, desktop: boolean, signal: AbortSignal) {
+  const data = await request('/api/chatgpt/connect', userId, signal, { desktop });
   const url = new URL(data.url);
   if (url.origin !== 'https://auth.openai.com' || url.pathname !== '/api/accounts/authorize') {
     throw new Error('La dirección de autorización de ChatGPT no es válida.');
   }
-  window.location.assign(url.href);
+  signal.throwIfAborted();
+  if (!desktop) {
+    window.location.assign(url.href);
+    return;
+  }
+  if (typeof data.ticket !== 'string') throw new Error('No se pudo preparar la autorización de escritorio.');
+  const { openUrl } = await import('@tauri-apps/plugin-opener');
+  signal.throwIfAborted();
+  await openUrl(url.href);
+  while (!signal.aborted) {
+    const result = await request('/api/chatgpt/finish', userId, signal, { ticket: data.ticket });
+    if (result.status === 'connected') return;
+    if (result.status === 'cancelled') throw new Error('Se canceló la autorización de ChatGPT.');
+    if (result.status !== 'pending') throw new Error('No se pudo completar la conexión con ChatGPT.');
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
 }
 
 export async function disconnectChatGPT(userId: string, signal: AbortSignal): Promise<boolean> {

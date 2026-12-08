@@ -55,7 +55,7 @@ export default function AuthScreen({ onAuthenticated, resetToken, onResetClosed 
     <div className="w-full max-w-sm">
     <form onSubmit={submit} className="rounded-lg border border-line bg-surface p-7 shadow-sm">
       <img src="/icon-192.png" alt="" width={64} height={64} className="mb-3 size-16" />
-      <h1 className="mb-2 text-xl font-semibold">Cuaderno</h1>
+      <h1 className="mb-2 text-xl font-semibold">IraNotes</h1>
       <p className="mb-6 text-sm text-muted">{resetToken ? 'Elige una contraseña nueva.' : recover ? 'Te enviaremos un enlace de recuperación.' : register ? "Crea una cuenta para guardar tu cuaderno de forma segura." : "Inicia sesión para acceder a tu cuaderno."}</p>
       {desktop && <details className="mb-4 text-sm text-muted">
         <summary className="cursor-pointer">Configuración del servidor</summary>

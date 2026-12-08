@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "ntbk",
-  "short_name": "ntbk",
+  "name": "IraNotes",
+  "short_name": "IraNotes",
   "description": "Notas, imágenes y adjuntos disponibles sin conexión.",
   "lang": "es",
   "start_url": "/",

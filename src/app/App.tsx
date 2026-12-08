@@ -419,7 +419,10 @@ export default function App() {
         }}
       >
         <header className="flex items-center justify-between px-5 pt-6 pb-4">
-          <h1 className="text-[15px] font-semibold">Cuadernos</h1>
+          <h1 className="flex min-w-0 items-center gap-2 text-[15px] font-semibold">
+            <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="IraNotes" width={36} height={36} className="size-9 shrink-0" />
+            <span className="truncate">Cuadernos</span>
+          </h1>
           <div className="flex items-center gap-1">
             <Button
               variant="icon"
@@ -519,10 +522,10 @@ export default function App() {
           onDeleteNotebook={book => setDeleteNotebookId(book.id)}
         />
         <div className="shrink-0 border-t border-line p-2.5">
-          {!desktop && <Button variant="menu" aria-expanded={chatOpen} aria-controls={chatOpen ? 'notebook-chat' : undefined} onClick={() => setChatOpen(value => !value)}>
+          <Button variant="menu" aria-expanded={chatOpen} aria-controls={chatOpen ? 'notebook-chat' : undefined} onClick={() => setChatOpen(value => !value)}>
             <ChatBubble size={16} />
             Asistente
-          </Button>}
+          </Button>
           <Button variant="menu" onClick={() => setTrashOpen(true)}>
             <Trash size={16} />
             Papelera
@@ -536,8 +539,8 @@ export default function App() {
             <Settings size={16} />
             Ajustes
           </Button>
-          <p className="truncate px-2 py-1 text-[11px] text-muted" title={userEmail}>{userEmail}</p>
-          <Button variant="menu" onClick={() => {
+          <p className="truncate px-2 py-1 text-[11px] text-muted" title={userEmail}>{import.meta.env.MODE === 'demo' ? 'Demo · datos ficticios' : userEmail}</p>
+          {import.meta.env.MODE !== 'demo' && <Button variant="menu" onClick={() => {
             if (notebookRef.current?.pending && !window.confirm('Hay cambios pendientes de sincronizar. Se conservarán en este dispositivo para cuando vuelvas a entrar con esta cuenta. ¿Cerrar sesión?')) return;
             void (async () => {
               try {
@@ -549,7 +552,7 @@ export default function App() {
                 setLoaded(false); setUser(null); setAuthState('signed-out');
               } catch { window.alert('No se pudo cerrar sesión. Reintenta.'); }
             })();
-          }}>Cerrar sesión</Button>
+          }}>Cerrar sesión</Button>}
         </div>
       </aside>
 
@@ -589,7 +592,7 @@ export default function App() {
             )}
             <span>
               {saveStatus === "saved"
-                ? 'Sincronizado'
+                ? (import.meta.env.MODE === 'demo' ? 'Guardado en este navegador' : 'Sincronizado')
                 : saveStatus === 'saving'
                   ? 'Guardando en este dispositivo…'
                   : saveStatus === 'syncing'
@@ -611,8 +614,7 @@ export default function App() {
             )}
           </div>
           {syncMessage && <span className="max-w-72 truncate text-[11px] text-danger" title={syncMessage} role="alert">{syncMessage}</span>}
-          {desktop && <span className="ml-auto" />}
-          {!desktop && <Button
+          <Button
             variant="icon"
             className="ml-auto"
             aria-label={chatOpen ? 'Ocultar chat' : 'Mostrar chat'}
@@ -622,7 +624,7 @@ export default function App() {
             onClick={() => setChatOpen(value => !value)}
           >
             <ChatBubble size={18} />
-          </Button>}
+          </Button>
           {selected && (
             <details
               className="relative"
@@ -774,7 +776,7 @@ export default function App() {
         )}
       </main>
 
-      {!desktop && <ChatPanel
+      <ChatPanel
         key={user?.id ?? 'signed-out'}
         userId={user?.id ?? ''}
         chatgptVersion={chatgptVersion}
@@ -782,7 +784,7 @@ export default function App() {
         onApplyProposal={applyAssistantProposal}
         open={chatOpen}
         onClose={() => setChatOpen(false)}
-      />}
+      />
 
       {historyId && selected?.id === historyId && notebookRef.current && <NoteHistoryDialog key={historyId} note={selected} notebook={notebookRef.current} onClose={() => setHistoryId(null)} />}
       {trashOpen && (
@@ -819,7 +821,7 @@ export default function App() {
         <SettingsDialog
           userId={user?.id}
           chatGPTResult={chatGPTResult}
-          onChatGPTDisconnect={() => setChatgptVersion(value => value + 1)}
+          onChatGPTChange={() => setChatgptVersion(value => value + 1)}
           theme={theme}
           editorSpacing={editorSpacing}
           onEditorSpacingChange={(editorSpacing) => setWorkspace(previous => ({ ...previous, editorSpacing }))}

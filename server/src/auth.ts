@@ -17,13 +17,13 @@ function smtpDelivery(config: Config) {
     connectionTimeout: 10_000, socketTimeout: 15_000,
   })
   return async (to: string, link: string) => {
-    await transport.sendMail({ from: smtp.from, to, subject: 'Restablece tu contraseña de ntbk', text: `Abre este enlace para cambiar tu contraseña de ntbk. Caduca en 30 minutos. Si no pediste el cambio, ignora el mensaje.\n\n${link}` })
+    await transport.sendMail({ from: smtp.from, to, subject: 'Restablece tu contraseña de IraNotes', text: `Abre este enlace para cambiar tu contraseña de IraNotes. Caduca en 30 minutos. Si no pediste el cambio, ignora el mensaje.\n\n${link}` })
   }
 }
 
 export function createAuth(config: Config, database: BetterAuthOptions['database'], deliverReset = smtpDelivery(config)) {
   return betterAuth({
-    appName: 'ntbk',
+    appName: 'IraNotes',
     database,
     baseURL: config.authUrl,
     secret: config.authSecret,
@@ -40,7 +40,7 @@ export function createAuth(config: Config, database: BetterAuthOptions['database
         const link = new URL(config.smtp?.resetOrigin ?? config.authUrl)
         link.hash = new URLSearchParams({ reset: token }).toString()
         // SMTP latency and failures must not reveal whether the account exists.
-        void deliverReset(user.email, link.href).catch(() => console.warn('No se pudo enviar un correo de recuperación de ntbk'))
+        void deliverReset(user.email, link.href).catch(() => console.warn('No se pudo enviar un correo de recuperación de IraNotes'))
       } : undefined,
     },
     session: {

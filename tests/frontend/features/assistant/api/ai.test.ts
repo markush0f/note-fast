@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { listModels, sendChat } from '../../../../../src/features/assistant/api/ai';
+import { openUrl } from '@tauri-apps/plugin-opener';
+import { listModels, sendChat, startChatGPT } from '../../../../../src/features/assistant/api/ai';
 
-afterEach(() => vi.unstubAllGlobals());
+const tauri = vi.hoisted(() => vi.fn(() => false));
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: tauri }));
+vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
+afterEach(() => {
+  tauri.mockReturnValue(false);
+  vi.unstubAllGlobals();
+});
 describe('cliente de Ollama mediante el backend', () => {
   it('consulta modelos con credenciales de sesión, cuenta y señal de cancelación', async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json({ models: ['llama3.2:latest'] }));
@@ -35,4 +42,24 @@ describe('cliente de Ollama mediante el backend', () => {
     await expect(sendChat('ana', 'llama3.2', [{ role: 'user', content: 'Hola' }], new AbortController().signal)).rejects.toThrow('respuesta válida');
     await expect(listModels('ana', new AbortController().signal)).rejects.toThrow('Lista de modelos no válida');
   });
+});
+
+it('abre ChatGPT en el navegador y finaliza el acceso desde el ejecutable', async () => {
+  const authorize = 'https://auth.openai.com/api/accounts/authorize?state=browser-state';
+  tauri.mockReturnValue(true);
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => key === 'ntbk:server-url:v1' ? 'http://127.0.0.1:3000' : 'desktop-session',
+  });
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ url: authorize, ticket: 'desktop-ticket' }))
+    .mockResolvedValueOnce(Response.json({ status: 'connected' }));
+  vi.stubGlobal('fetch', fetchMock);
+  const signal = new AbortController().signal;
+  await startChatGPT('ana', true, signal);
+  expect(openUrl).toHaveBeenCalledWith(authorize);
+  expect(new Headers(fetchMock.mock.calls[0][1].headers).get('Authorization')).toBe('Bearer desktop-session');
+  expect(fetchMock.mock.calls.map(([url, init]) => [url, JSON.parse(init.body)])).toEqual([
+    ['http://127.0.0.1:3000/api/chatgpt/connect', { desktop: true }],
+    ['http://127.0.0.1:3000/api/chatgpt/finish', { ticket: 'desktop-ticket' }],
+  ]);
 });

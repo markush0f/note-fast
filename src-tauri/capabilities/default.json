@@ -5,6 +5,7 @@
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "core:webview:allow-set-webview-zoom",
     "sql:default",
     "sql:allow-execute",
     "updater:allow-check",
@@ -12,7 +13,11 @@
     "process:allow-restart",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://github.com/markush0f/note-fast/releases/latest" }]
+      "allow": [
+        { "url": "https://github.com/markush0f/note-fast/releases/latest" },
+        { "url": "https://auth.openai.com/api/accounts/authorize[?]*" },
+        { "url": "https://chatgpt.com/#settings/Usage" }
+      ]
     }
   ]
 }

@@ -2,14 +2,19 @@ import { jsonSchema, parseJsonEventStream } from 'ai'
 import { createHash, createHmac, randomBytes } from 'node:crypto'
 import { CompactEncrypt, compactDecrypt, createRemoteJWKSet, jwtVerify } from 'jose'
 import type { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import type { Pool } from 'pg'
-import { MODEL_ID_PATTERN } from './config'
 
 const ISSUER = 'https://auth.openai.com'
 const RESOURCE = 'https://api.openai.com/v1'
 const TOKEN_URL = `${ISSUER}/api/accounts/oauth/token`
+const DESKTOP_ORIGINS = new Set(['tauri://localhost', 'http://tauri.localhost', 'https://tauri.localhost'])
 const CALLBACK = '/api/chatgpt/callback'
 const PLAN_SCOPE = 'chatgpt.tokens.use.direct'
+const PLAN_MODELS = [
+  { slug: 'gpt-6-luna', name: 'GPT-6 Luna' },
+  { slug: 'gpt-6.2-sol', name: 'GPT-6.2 Sol' },
+]
 const ATTEMPT_TTL = 10 * 60_000
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
@@ -35,6 +40,9 @@ interface Attempt {
   nonce: string
   expiresAt: number
   profile?: Profile
+  ticket?: string
+  callbackReceived?: boolean
+  result?: Profile | 'error' | 'cancelled'
 }
 
 async function tokenRequest(params: Record<string, string>) {
@@ -72,13 +80,27 @@ export function chatgptConnection(secret: string, origins: string[], database: P
   hostBytes[8] = (hostBytes[8] & 63) | 128
   const hostId = `urn:uuid:${hostBytes.toString('hex').replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5')}`
   const keyFor = (userId: string) => createHmac('sha256', secret).update('ntbk/chatgpt/credentials:').update(userId).digest()
-  function localOrigin(request: Request) {
+  function loopbackOrigin(request: Request) {
     const host = request.headers.get('Host') ?? new URL(request.url).host
     if (!/^127\.0\.0\.1(?::[0-9]{1,5})?$/.test(host)) return undefined
-    const origin = `http://${host}`
-    return origins.includes(origin) ? origin : undefined
+    return `http://${host}`
   }
-  const allowRequest = (request: Request) => Boolean(localOrigin(request))
+  function isDesktopOrigin(request: Request) {
+    const origin = request.headers.get('Origin')
+    return Boolean(origin && DESKTOP_ORIGINS.has(origin) && origins.includes(origin))
+  }
+  function allowRequest(request: Request) {
+    const origin = loopbackOrigin(request)
+    return Boolean(origin && (isDesktopOrigin(request) || origins.includes(origin)))
+  }
+  async function complete(attempt: Attempt, profile: Profile) {
+    await withProfile(attempt.userId, async (current, db) => {
+      if (current?.clientId !== attempt.profile?.clientId || current?.tokens?.accessToken !== attempt.profile?.tokens?.accessToken) {
+        throw new Error('chatgpt_connection_changed')
+      }
+      await saveProfile(attempt.userId, profile, db)
+    })
+  }
 
   async function loadProfile(userId: string, db: Pick<Pool, 'query'> = database) {
     const { rows } = await db.query<{ credential: string }>('SELECT credential FROM user_chatgpt WHERE user_id = $1', [userId])
@@ -135,18 +157,19 @@ export function chatgptConnection(secret: string, origins: string[], database: P
       signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
     })
     if (!response.ok) throw new Error('chatgpt_models')
-    const data = await response.json() as { models?: { slug?: string; display_name?: string; visibility?: string }[] }
+    const data = await response.json() as { models?: { slug?: string; visibility?: string }[] }
     if (!Array.isArray(data.models)) throw new Error('chatgpt_invalid_models')
-    return data.models.flatMap(model => model?.visibility === 'list' && typeof model.slug === 'string' && MODEL_ID_PATTERN.test(model.slug)
-      ? [{ id: `chatgpt|${model.slug}`, name: typeof model.display_name === 'string' && model.display_name.trim() ? model.display_name.slice(0, 200) : model.slug }]
-      : [])
+    const available = new Set(data.models.filter(model => model?.visibility === 'list').map(model => model.slug))
+    return PLAN_MODELS.filter(model => available.has(model.slug))
+      .map(({ slug, name }) => ({ id: `chatgpt|${slug}`, name }))
   }
 
   function register(app: Hono<{ Bindings: { clientIp?: string } }>, userFor: (request: Request) => Promise<{ id: string } | undefined>) {
     app.use('/api/chatgpt/*', async (c, next) => {
       c.header('Referrer-Policy', 'no-referrer')
-      const origin = localOrigin(c.req.raw)
-      if (!origin || (c.req.method === 'POST' && c.req.header('Origin') !== origin)) {
+      const origin = loopbackOrigin(c.req.raw)
+      if (!origin || (c.req.path !== CALLBACK && (!allowRequest(c.req.raw)
+        || (c.req.method === 'POST' && c.req.header('Origin') !== origin && !isDesktopOrigin(c.req.raw))))) {
         return c.json({ error: 'chatgpt_local_only' }, 403)
       }
       if (c.req.path === CALLBACK) return next()
@@ -155,6 +178,9 @@ export function chatgptConnection(secret: string, origins: string[], database: P
       if (c.req.header('X-Notebook-User') !== user.id) return c.json({ error: 'account_changed' }, 409)
       return next()
     })
+
+    app.use('/api/chatgpt/connect', bodyLimit({ maxSize: 4096 }))
+    app.use('/api/chatgpt/finish', bodyLimit({ maxSize: 4096 }))
 
     app.get('/api/chatgpt/status', async c => {
       const profile = await loadProfile(c.req.header('X-Notebook-User')!)
@@ -165,7 +191,9 @@ export function chatgptConnection(secret: string, origins: string[], database: P
 
     app.post('/api/chatgpt/connect', async c => {
       const userId = c.req.header('X-Notebook-User')!
-      const callback = `${localOrigin(c.req.raw)}${CALLBACK}`
+      const callback = `${loopbackOrigin(c.req.raw)}${CALLBACK}`
+      const body = await c.req.json<{ desktop?: boolean }>().catch(() => undefined)
+      const ticket = body?.desktop === true || isDesktopOrigin(c.req.raw) ? randomBytes(32).toString('base64url') : undefined
       const profile = await loadProfile(userId)
       for (const [state, attempt] of attempts) {
         if (attempt.userId === userId || attempt.expiresAt <= Date.now()) attempts.delete(state)
@@ -174,11 +202,11 @@ export function chatgptConnection(secret: string, origins: string[], database: P
       const state = randomBytes(32).toString('base64url')
       const nonce = randomBytes(32).toString('base64url')
       const verifier = randomBytes(32).toString('base64url')
-      attempts.set(state, { userId, verifier, nonce, callback, profile, expiresAt: Date.now() + ATTEMPT_TTL })
+      attempts.set(state, { userId, verifier, nonce, callback, profile, ticket, expiresAt: Date.now() + ATTEMPT_TTL })
       const authorize = new URL('/api/accounts/authorize', ISSUER)
       authorize.search = new URLSearchParams({
         client_id: profile?.clientId ?? 'dynamic_agent_client',
-        ...(profile ? (profile.email ? { login_hint: profile.email } : {}) : { agent_name_hint: 'Note Fast' }),
+        ...(profile ? (profile.email ? { login_hint: profile.email } : {}) : { agent_name_hint: 'IraNotes' }),
         ext_agent_host_id: hostId,
         response_type: 'code',
         redirect_uri: callback,
@@ -189,42 +217,66 @@ export function chatgptConnection(secret: string, origins: string[], database: P
         code_challenge_method: 'S256',
         code_challenge: createHash('sha256').update(verifier).digest('base64url'),
       }).toString()
-      return c.json({ url: authorize.href })
+      return c.json({ url: authorize.href, ...(ticket ? { ticket } : {}) })
     })
 
     app.get(CALLBACK, async c => {
       const state = c.req.query('state') ?? ''
       const attempt = attempts.get(state)
-      const user = await userFor(c.req.raw)
-      if (!attempt || attempt.expiresAt <= Date.now() || attempt.userId !== user?.id
-        || `${localOrigin(c.req.raw)}${CALLBACK}` !== attempt.callback || attempts.get(state) !== attempt) {
-        return c.redirect('/?chatgpt=error')
+      if (!attempt || attempt.expiresAt <= Date.now() || attempt.callbackReceived
+        || `${loopbackOrigin(c.req.raw)}${CALLBACK}` !== attempt.callback) return c.redirect('/?chatgpt=error')
+      if (!attempt.ticket && (await userFor(c.req.raw))?.id !== attempt.userId) return c.redirect('/?chatgpt=error')
+      if (attempts.get(state) !== attempt || attempt.callbackReceived) return c.redirect('/?chatgpt=error')
+      attempt.callbackReceived = true
+
+      const finish = (result: 'connected' | 'error' | 'cancelled') => {
+        if (!attempt.ticket) {
+          attempts.delete(state)
+          return c.redirect(`/?chatgpt=${result}`)
+        }
+        if (result !== 'connected') attempt.result = result
+        const message = result === 'connected'
+          ? 'Autorización completada. Vuelve a Ajustes en IraNotes para finalizar la conexión.'
+          : 'No se completó la autorización. Vuelve a Ajustes en IraNotes para reintentar.'
+        return c.text(message)
       }
-      attempts.delete(state)
-      if (c.req.query('error')) return c.redirect('/?chatgpt=cancelled')
+
+      if (c.req.query('error')) return finish('cancelled')
       const returnedId = c.req.query('client_id')
       const clientId = returnedId || attempt.profile?.clientId
       const code = c.req.query('code')
       if (!code || !clientId || !/^[\w.-]{1,250}$/.test(clientId) || clientId === 'dynamic_agent_client'
-        || (attempt.profile && clientId !== attempt.profile.clientId)) return c.redirect('/?chatgpt=error')
+        || (attempt.profile && clientId !== attempt.profile.clientId)) return finish('error')
       try {
         const result = await tokenRequest({ grant_type: 'authorization_code', client_id: clientId, code, code_verifier: attempt.verifier, redirect_uri: attempt.callback })
-        if (!result || typeof result.id_token !== 'string') return c.redirect('/?chatgpt=error')
+        if (!result || typeof result.id_token !== 'string') return finish('error')
         const { payload } = await jwtVerify(result.id_token, keys, { issuer: ISSUER, audience: clientId, requiredClaims: ['sub', 'exp', 'nonce'] })
         if (payload.nonce !== attempt.nonce || !payload.sub || (attempt.profile && payload.sub !== attempt.profile.subject)) {
-          return c.redirect('/?chatgpt=error')
+          return finish('error')
         }
-        const tokens = readTokens(result)
-        await withProfile(attempt.userId, async (current, db) => {
-          if (current?.clientId !== attempt.profile?.clientId || current?.tokens?.accessToken !== attempt.profile?.tokens?.accessToken) {
-            throw new Error('chatgpt_connection_changed')
-          }
-          await saveProfile(attempt.userId, { clientId, subject: payload.sub!, email: typeof payload.email === 'string' ? payload.email : undefined, tokens }, db)
-        })
-        return c.redirect('/?chatgpt=connected')
+        const profile: Profile = { clientId, subject: payload.sub, email: typeof payload.email === 'string' ? payload.email : undefined, tokens: readTokens(result) }
+        if (attempts.get(state) !== attempt || attempt.expiresAt <= Date.now()) return finish('error')
+        if (attempt.ticket) attempt.result = profile
+        else await complete(attempt, profile)
+        return finish('connected')
       } catch {
-        return c.redirect('/?chatgpt=error')
+        return finish('error')
       }
+    })
+
+    app.post('/api/chatgpt/finish', async c => {
+      const body = await c.req.json<{ ticket?: string }>().catch(() => undefined)
+      const ticket = body?.ticket
+      if (typeof ticket !== 'string' || !/^[\w-]{43}$/.test(ticket)) return c.json({ error: 'invalid_chatgpt_attempt' }, 400)
+      const userId = c.req.header('X-Notebook-User')
+      const pending = [...attempts].find(([, attempt]) => attempt.userId === userId && attempt.ticket === ticket)
+      if (!pending || pending[1].expiresAt <= Date.now()) return c.json({ error: 'invalid_chatgpt_attempt' }, 404)
+      const [state, attempt] = pending
+      if (!attempt.result) return c.json({ status: 'pending' })
+      attempts.delete(state)
+      if (typeof attempt.result === 'string') return c.json({ status: attempt.result })
+      await complete(attempt, attempt.result)
+      return c.json({ status: 'connected' })
     })
 
     app.post('/api/chatgpt/disconnect', async c => {

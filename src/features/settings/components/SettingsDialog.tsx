@@ -16,7 +16,7 @@ import { Button } from "../../../shared/ui/ui";
 interface Props {
   userId?: string;
   chatGPTResult?: string | null;
-  onChatGPTDisconnect?: () => void;
+  onChatGPTChange?: () => void;
   theme: Theme;
   editorSpacing: EditorSpacing;
   onEditorSpacingChange: (spacing: EditorSpacing) => void;
@@ -29,7 +29,7 @@ interface Props {
 export default function SettingsDialog({
   userId,
   chatGPTResult,
-  onChatGPTDisconnect,
+  onChatGPTChange,
   theme,
   editorSpacing,
   onEditorSpacingChange,
@@ -55,7 +55,7 @@ export default function SettingsDialog({
   }, [desktop]);
   return (
     <Dialog title="Ajustes" onClose={onClose}>
-      <p className="text-xs text-muted">Versión de ntbk: <span className="font-medium text-secondary">{desktop ? version ?? '…' : webVersion}</span></p>
+      <p className="text-xs text-muted">Versión de IraNotes: <span className="font-medium text-secondary">{desktop ? version ?? '…' : webVersion}</span></p>
       <fieldset className="mt-5">
         <legend className="mb-3 text-xs font-medium text-secondary">
           Apariencia
@@ -94,13 +94,14 @@ export default function SettingsDialog({
           ))}
         </div>
       </fieldset>
-      {!desktop && userId && <ChatGPTSettings key={userId} userId={userId} result={chatGPTResult} onDisconnect={onChatGPTDisconnect} />}
+      {userId && <ChatGPTSettings key={userId} userId={userId} desktop={desktop} result={chatGPTResult} onChange={onChatGPTChange} />}
+      {import.meta.env.MODE === 'demo' ? <p className="mt-6 text-xs text-muted">Los cambios de la demo se guardan en este navegador.</p> : (
       <section className="mt-6 text-xs text-muted" aria-label="Acceso sin conexión">
         <h2 className="mb-2 font-medium text-secondary">Acceso sin conexión</h2>
         <p>{desktop ? `El cuaderno y los adjuntos se guardan en SQLite en este equipo y se sincronizan con tu cuenta al conectar.${getServerURL() ? ` Servidor: ${getServerURL()}` : ''}` : !import.meta.env.PROD ? 'La instalación y apertura sin internet requieren la versión de producción; en desarrollo puedes seguir editando con la pestaña abierta.' : offlineReady ? 'Aplicación preparada para abrirse sin internet. Puedes instalarla desde el menú del navegador (Instalar aplicación / Añadir a inicio).' : 'Descargando la aplicación para abrirla sin internet. Mantén esta pestaña abierta hasta que termine.'}</p>
         <p className="mt-2">Espera al estado «Sincronizado» para disponer también de los adjuntos descargados. Los cambios sin conexión se guardan localmente y se sincronizan al reconectar; las ediciones incompatibles conservan ambas páginas.</p>
         {!desktop && <p className="mt-2">No borres los datos del navegador si tienes cambios pendientes. En dispositivos compartidos, cierra sesión; las copias locales no están cifradas.</p>}
-      </section>
+      </section>)}
       <DesktopDownload />
       <fieldset className="mt-6">
         <legend className="mb-3 text-xs font-medium text-secondary">
