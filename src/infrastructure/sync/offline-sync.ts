@@ -4,8 +4,59 @@ import { dbGet, dbPut, dbDelete, saveImportedWorkspace } from '../storage/offlin
 import { CLOUD_IMPORT_KEY, hasImportedWorkspaceToCloud, loadWorkspace } from '../storage/storage';
 import { pruneNoteHistory, readNoteHistory, saveNoteVersion, type NoteVersion } from '../storage/note-history';
 import { syncAttachments } from '../storage/attachments';
-import { migrateWorkspace, type Workspace } from '../../features/workspace/model/workspace';
+import { syncNoteFts } from '../storage/search-index';
+import { migrateWorkspace, type Notebook, type Workspace } from '../../features/workspace/model/workspace';
 import { mergeWorkspaces, same } from '../../features/workspace/model/workspace-merge';
+import type { Note } from '../../features/workspace/model/notes';
+
+export interface WorkspaceDelta {
+  notes?: Note[];
+  notebooks?: Notebook[];
+  deletedNoteIds?: string[];
+  deletedNotebookIds?: string[];
+  settings?: {
+    theme?: Workspace['theme'];
+    editorSpacing?: Workspace['editorSpacing'];
+    toolbarPosition?: Workspace['toolbarPosition'];
+  };
+}
+
+export function computeWorkspaceDelta(previous: Workspace | undefined, next: Workspace): WorkspaceDelta {
+  const prevNotes = new Map((previous?.notes ?? []).map(n => [n.id, n]));
+  const nextNoteIds = new Set(next.notes.map(n => n.id));
+  const changedNotes = next.notes.filter(note => {
+    const old = prevNotes.get(note.id);
+    return !old || !same(old, note);
+  });
+  const deletedNoteIds = (previous?.notes ?? []).filter(n => !nextNoteIds.has(n.id)).map(n => n.id);
+
+  const prevBooks = new Map((previous?.notebooks ?? []).map(b => [b.id, b]));
+  const nextBookIds = new Set(next.notebooks.map(b => b.id));
+  const changedBooks = next.notebooks.filter(book => {
+    const old = prevBooks.get(book.id);
+    return !old || !same(old, book);
+  });
+  const deletedNotebookIds = (previous?.notebooks ?? []).filter(b => !nextBookIds.has(b.id)).map(b => b.id);
+
+  const settingsChanged = !previous
+    || previous.theme !== next.theme
+    || previous.editorSpacing !== next.editorSpacing
+    || previous.toolbarPosition !== next.toolbarPosition;
+
+  return {
+    ...(changedNotes.length ? { notes: changedNotes } : {}),
+    ...(changedBooks.length ? { notebooks: changedBooks } : {}),
+    ...(deletedNoteIds.length ? { deletedNoteIds } : {}),
+    ...(deletedNotebookIds.length ? { deletedNotebookIds } : {}),
+    ...(settingsChanged ? {
+      settings: {
+        ...(next.theme ? { theme: next.theme } : {}),
+        ...(next.editorSpacing ? { editorSpacing: next.editorSpacing } : {}),
+        ...(next.toolbarPosition ? { toolbarPosition: next.toolbarPosition } : {}),
+      },
+    } : {}),
+  };
+}
 
 export interface OfflineUser { id: string; name: string; email: string; }
 interface RecordState { workspace: Workspace; base: Workspace; revision: number; }
@@ -17,12 +68,12 @@ export async function hasPendingSignout() { return dbGet<boolean>('state', 'pend
 export async function finishSignout() { await dbDelete('state', 'pending-signout'); }
 export async function cachedUser() { return dbGet<OfflineUser>('state', 'active-user'); }
 
-async function remoteState(owner: string): Promise<{ workspace: Workspace | undefined; revision: number }> {
+async function remoteState(owner: string): Promise<{ workspace: Workspace | undefined; revision: number; delta: boolean }> {
   const response = await apiFetch('/api/sync', { cache: 'no-store', headers: { 'X-Notebook-User': owner } });
   if (!response.ok) throw new Error(response.status === 401 ? 'unauthorized' : 'No se pudo descargar el cuaderno.');
   const value = await response.json();
   if (!Number.isInteger(value.revision) || value.revision < 0) throw new Error('Revisión del servidor no válida.');
-  return { workspace: value.workspace === null ? undefined : migrateWorkspace(value.workspace), revision: value.revision };
+  return { workspace: value.workspace === null ? undefined : migrateWorkspace(value.workspace), revision: value.revision, delta: Boolean(value.delta) };
 }
 
 export class OfflineNotebook {
@@ -136,6 +187,7 @@ export class OfflineNotebook {
         const note = notes.get(previous.id);
         if (!note) { removed = true; this.lastCheckpoint.delete(previous.id); continue; }
         if (previous.title === note.title && previous.content === note.content) continue;
+        void syncNoteFts(note).catch(() => {});
         if (now - (this.lastCheckpoint.get(note.id) ?? -Infinity) < 60_000) continue;
         this.lastCheckpoint.set(note.id, now);
         void this.queueHistory(() => saveNoteVersion(this.user.id, previous, new Set(notes.keys()))).catch(() => {
@@ -177,10 +229,21 @@ export class OfflineNotebook {
         const merged = mergeWorkspaces(base, snapshot, remote.workspace ?? EMPTY);
         let revision = remote.revision;
         if (!same(merged, remote.workspace)) {
-          const response = await apiFetch('/api/sync', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json', 'If-Match': String(revision), 'X-Notebook-User': this.user.id }, body: JSON.stringify(merged),
-          });
+          let response: Response;
+          if (remote.delta) {
+            const delta = computeWorkspaceDelta(remote.workspace, merged);
+            response = await apiFetch('/api/sync/delta', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'If-Match': String(revision), 'X-Notebook-User': this.user.id },
+              body: JSON.stringify(delta),
+            });
+          } else {
+            response = await apiFetch('/api/sync', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', 'If-Match': String(revision), 'X-Notebook-User': this.user.id },
+              body: JSON.stringify(merged),
+            });
+          }
           if (response.status === 409) continue;
           if (!response.ok) throw new Error(response.status === 401 ? 'unauthorized' : response.status === 413 ? 'El cuaderno supera el límite de 5 MiB. Reduce su contenido.' : 'No se pudo sincronizar el cuaderno.');
           revision = (await response.json()).revision;

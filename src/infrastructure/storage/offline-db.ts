@@ -1,4 +1,4 @@
-import { isTauri } from '@tauri-apps/api/core';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 // Separate from the legacy notebook: all new records are scoped to an account.
 const DB = import.meta.env.MODE === 'demo' ? 'ntbk-demo-offline' : 'ntbk-offline';
@@ -6,19 +6,10 @@ const DB = import.meta.env.MODE === 'demo' ? 'ntbk-demo-offline' : 'ntbk-offline
 interface StoredFileRecord { blob: Blob; uploaded: boolean; }
 
 let sqliteConnection: Promise<import('@tauri-apps/plugin-sql').default> | undefined;
-function sqliteDB() {
+export function sqliteDB() {
   return (sqliteConnection ??= import('@tauri-apps/plugin-sql')
     .then(({ default: Database }) => Database.load('sqlite:ntbk.db'))
     .catch((error: unknown) => { sqliteConnection = undefined; throw error; }));
-}
-
-async function blobToBase64(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  const chunks: string[] = [];
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    chunks.push(String.fromCharCode(...bytes.subarray(i, i + 0x8000)));
-  }
-  return btoa(chunks.join(''));
 }
 
 function base64ToBlob(data: string, mime: string): Blob {
@@ -43,6 +34,17 @@ export async function dbGet<T>(store: string, key: string): Promise<T | undefine
   if (isTauri()) {
     const db = await sqliteDB();
     if (store === 'files') {
+      // Prefer native filesystem attachment storage (no base64 bloat in SQLite).
+      const meta = await db.select<{ mime: string; uploaded: number }[]>(
+        'SELECT mime, uploaded FROM kv_file_meta WHERE key = $1', [key],
+      );
+      if (meta.length) {
+        const bytes = await invoke<number[] | null>('read_attachment_file', { key });
+        if (bytes) {
+          return { blob: new Blob([new Uint8Array(bytes)], { type: meta[0].mime }), uploaded: Boolean(meta[0].uploaded) } as T;
+        }
+      }
+      // Fallback to legacy base64 rows for seamless migration.
       const rows = await db.select<{ mime: string; uploaded: number; data: string }[]>(
         'SELECT mime, uploaded, data FROM kv_files WHERE key = $1', [key],
       );
@@ -68,11 +70,14 @@ export async function dbPut(store: string, key: string, value: unknown): Promise
     const db = await sqliteDB();
     if (store === 'files') {
       const record = value as StoredFileRecord;
-      const data = await blobToBase64(record.blob);
+      const bytes = Array.from(new Uint8Array(await record.blob.arrayBuffer()));
+      await invoke('write_attachment_file', { key, bytes });
       await db.execute(
-        'INSERT INTO kv_files (key, mime, uploaded, data) VALUES ($1, $2, $3, $4) ON CONFLICT(key) DO UPDATE SET mime = excluded.mime, uploaded = excluded.uploaded, data = excluded.data',
-        [key, record.blob.type || 'application/octet-stream', record.uploaded ? 1 : 0, data],
+        'INSERT INTO kv_file_meta (key, mime, uploaded) VALUES ($1, $2, $3) ON CONFLICT(key) DO UPDATE SET mime = excluded.mime, uploaded = excluded.uploaded',
+        [key, record.blob.type || 'application/octet-stream', record.uploaded ? 1 : 0],
       );
+      // Clean up legacy base64 copy if it existed.
+      await db.execute('DELETE FROM kv_files WHERE key = $1', [key]);
       return;
     }
     await db.execute(
@@ -117,7 +122,13 @@ export async function saveImportedWorkspace(workspaceKey: string, record: unknow
 export async function dbDelete(store: string, key: string): Promise<void> {
   if (isTauri()) {
     const db = await sqliteDB();
-    await db.execute(store === 'files' ? 'DELETE FROM kv_files WHERE key = $1' : 'DELETE FROM kv_state WHERE key = $1', [key]);
+    if (store === 'files') {
+      await db.execute('DELETE FROM kv_file_meta WHERE key = $1', [key]);
+      await db.execute('DELETE FROM kv_files WHERE key = $1', [key]);
+      await invoke('delete_attachment_file', { key });
+      return;
+    }
+    await db.execute('DELETE FROM kv_state WHERE key = $1', [key]);
     return;
   }
   const db = await offlineDB();
