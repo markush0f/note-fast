@@ -34,7 +34,6 @@ import { createNote, type Note } from "../features/workspace/model/notes";
 import { cachedMarkdown } from "../features/workspace/export/note-markdown";
 import type { PageContext, PageProposal } from "../features/assistant/api/ai";
 import { checkBlockContentSize } from '../features/editor/blocks/note-blocks';
-import { printNote } from '../features/workspace/export/print-note';
 import { clearAuthToken, currentUser, signOut } from "../infrastructure/api/cloud";
 import { OfflineNotebook, cachedUser, rememberUser, forgetUser, hasPendingSignout, finishSignout, type OfflineUser, type SyncStatus } from '../infrastructure/sync/offline-sync';
 import { setAttachmentAccount } from '../infrastructure/storage/attachments';
@@ -66,7 +65,8 @@ import { DEFAULT_TOOLBAR_POSITION } from "../features/editor/toolbar/editor-layo
 import UpdateLayout from './UpdateLayout';
 import { DEFAULT_EDITOR_SPACING } from '../features/editor/formatting/editor-spacing';
 
-const NoteEditor = lazy(() => import("../features/editor/components/NoteEditor"));
+const loadNoteEditor = () => import("../features/editor/components/NoteEditor");
+const NoteEditor = lazy(loadNoteEditor);
 const NotebookCover = lazy(() => import('../features/workspace/components/NotebookCover'));
 const NoteHistoryDialog = lazy(() => import('../features/workspace/components/NoteHistoryDialog'));
 const SettingsDialog = lazy(() => import("../features/settings/components/SettingsDialog"));
@@ -93,6 +93,17 @@ export default function App() {
   const [chatGPTResult] = useState(() => new URLSearchParams(location.search).get('chatgpt'));
   const [settingsOpen, setSettingsOpen] = useState(Boolean(chatGPTResult));
   const [chatgptVersion, setChatgptVersion] = useState(0);
+  useEffect(() => {
+    // Preload the TipTap editor bundle during idle time so opening or creating a page is instant.
+    const preload = () => { void loadNoteEditor(); };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(preload, { timeout: 600 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = setTimeout(preload, 80);
+    return () => clearTimeout(timer);
+  }, []);
+
   useEffect(() => {
     if (!chatGPTResult) return;
     const url = new URL(location.href);
@@ -311,6 +322,20 @@ export default function App() {
   const relocateNote = (noteId: string, notebookId: string) => {
     setWorkspace(previous => moveNote(previous, noteId, notebookId));
     if (noteId === selectedId) setActiveNotebookId(notebookId);
+  };
+
+  const duplicateNote = (source: Note) => {
+    const copy: Note = {
+      ...createNote(source.notebookId),
+      title: source.title ? `${source.title} (copia)` : 'Sin título (copia)',
+      content: source.content,
+      ...(source.icon ? { icon: source.icon } : {}),
+    };
+    setWorkspace(previous => ({ ...previous, notes: [copy, ...previous.notes] }));
+    setSelectedId(copy.id);
+    setActiveNotebookId(copy.notebookId);
+    setExplorerSelection({ kind: 'note', id: copy.id });
+    setMobileEditor(true);
   };
 
   const removeItem = () => {
@@ -539,6 +564,18 @@ export default function App() {
           onRenameNotebook={openNotebookDialog}
           onChangeNotebookIcon={book => setIconTarget({ kind: 'notebook', id: book.id })}
           onDeleteNotebook={book => setDeleteNotebookId(book.id)}
+          onRenameNote={(id, title) => updateNote(id, { title })}
+          onDuplicateNote={duplicateNote}
+          onToggleFavorite={id => {
+            const target = notes.find(item => item.id === id);
+            if (target) updateNote(id, { favorite: !target.favorite });
+          }}
+          onChangeNoteIcon={note => setIconTarget({ kind: 'note', id: note.id })}
+          onMoveNoteDialog={note => {
+            setMoveId(note.id);
+            setMoveNotebookId(notebooks.find(book => book.id !== note.notebookId)?.id ?? note.notebookId);
+          }}
+          onDeleteNote={id => setDeleteId(id)}
         />
         <div className="shrink-0 border-t border-line">
           <div className="space-y-0.5 p-2">
@@ -733,9 +770,12 @@ export default function App() {
                   variant="menu"
                   aria-label="Exportar nota como PDF"
                   onClick={() => {
-                    void printNote(selected.title, selected.content).catch((error: unknown) => {
-                      window.alert(error instanceof Error ? error.message : 'No se pudo exportar la nota como PDF.');
-                    });
+                    const { title, content } = selected;
+                    void import('../features/workspace/export/print-note')
+                      .then(({ printNote }) => printNote(title, content))
+                      .catch((error: unknown) => {
+                        window.alert(error instanceof Error ? error.message : 'No se pudo exportar la nota como PDF.');
+                      });
                     closeActions();
                   }}
                 >
@@ -757,8 +797,8 @@ export default function App() {
           )}
         </header>
         {selected ? (
-          <div key={selected.id} className="motion-view flex min-h-0 flex-1 flex-col">
-          <EditorErrorBoundary key={selected.id}><Suspense
+          <div className="motion-view flex min-h-0 flex-1 flex-col">
+          <EditorErrorBoundary><Suspense
             fallback={
               <p className="flex-1 p-6 text-[13px] text-muted">
                 Cargando editor…
@@ -766,7 +806,6 @@ export default function App() {
             }
           >
             <NoteEditor
-              key={selected.id}
               note={selected}
               spacing={editorSpacing}
               checkBlockContent={(content) => checkBlockContentSize(workspace, selected.id, content)}

@@ -1,5 +1,6 @@
-import { memo, useDeferredValue, useEffect, useMemo, useState, type DragEvent } from 'react';
-import { MoreHoriz, Palette, EditPencil, Plus, Star, Trash, Book, NavArrowRight } from '../../../shared/ui/icons';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { MoreHoriz, Palette, EditPencil, Plus, Star, Trash, Book, NavArrowRight, Copy, Page } from '../../../shared/ui/icons';
 import { Button, iconButtonClass, MenuItems } from '../../../shared/ui/ui';
 import { filterNotes, searchExcerpt, type Note } from '../model/notes';
 import type { Notebook } from '../model/workspace';
@@ -25,6 +26,18 @@ interface Props {
   onChangeNotebookIcon: (notebook: Notebook) => void;
   onDeleteNotebook: (notebook: Notebook) => void;
   onMoveNote: (noteId: string, notebookId: string) => void;
+  onRenameNote?: (noteId: string, title: string) => void;
+  onDuplicateNote?: (note: Note) => void;
+  onToggleFavorite?: (noteId: string) => void;
+  onChangeNoteIcon?: (note: Note) => void;
+  onMoveNoteDialog?: (note: Note) => void;
+  onDeleteNote?: (noteId: string) => void;
+}
+
+interface ContextMenuState {
+  note: Note;
+  x: number;
+  y: number;
 }
 
 function FileExplorer(props: Props) {
@@ -35,6 +48,11 @@ function FileExplorer(props: Props) {
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [ftsIds, setFtsIds] = useState<string[] | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const menuRef = useRef<HTMLDivElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
 
   const notebookNames = useMemo(() => new Map(notebooks.map(book => [book.id, book.name])), [notebooks]);
   const notesById = useMemo(() => new Map(notes.map(note => [note.id, note])), [notes]);
@@ -60,6 +78,53 @@ function FileExplorer(props: Props) {
     });
     return () => { cancelled = true; };
   }, [trimmedQuery]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', close);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', close);
+      window.removeEventListener('resize', close);
+    };
+  }, [contextMenu]);
+
+  useEffect(() => {
+    if (renamingId) {
+      renameInputRef.current?.focus();
+      renameInputRef.current?.select();
+    }
+  }, [renamingId]);
+
+  const openNoteMenu = (event: MouseEvent, note: Note) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const menuWidth = 208;
+    const menuHeight = 260;
+    const x = Math.min(event.clientX, Math.max(8, window.innerWidth - menuWidth - 8));
+    const y = Math.min(event.clientY, Math.max(8, window.innerHeight - menuHeight - 8));
+    setContextMenu({ note, x, y });
+  };
+
+  const commitRename = (note: Note) => {
+    const trimmed = renameValue.trim();
+    if (trimmed !== note.title) props.onRenameNote?.(note.id, trimmed);
+    setRenamingId(null);
+  };
 
   const results = useMemo(() => {
     if (!filtering) return [];
@@ -94,6 +159,35 @@ function FileExplorer(props: Props) {
     const body = showNotebook && trimmedQuery ? searchExcerpt(text.replace(/\s+/gu, ' '), deferredQuery) : null;
     const titleMatch = showNotebook && trimmedQuery ? searchExcerpt(title, deferredQuery) : null;
     const isSelected = selection?.kind === 'note' && selection.id === note.id;
+    const isMenuTarget = contextMenu?.note.id === note.id;
+
+    if (renamingId === note.id) {
+      return (
+        <li key={note.id} className="mb-0.5 px-2 py-1">
+          <div className="flex items-center gap-2 border border-strong bg-surface px-1.5 py-1">
+            <ItemIcon icon={note.icon} kind="note" size={13} className="shrink-0 text-muted" />
+            <input
+              ref={renameInputRef}
+              aria-label="Nuevo título de la página"
+              maxLength={200}
+              value={renameValue}
+              onChange={event => setRenameValue(event.target.value)}
+              onBlur={() => commitRename(note)}
+              onKeyDown={event => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  commitRename(note);
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  setRenamingId(null);
+                }
+              }}
+              className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none"
+            />
+          </div>
+        </li>
+      );
+    }
 
     return (
       <li key={note.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_32px]">
@@ -105,6 +199,7 @@ function FileExplorer(props: Props) {
           aria-current={isSelected ? 'true' : undefined}
           title={`${title}\n${text || 'Página vacía'}`}
           onClick={() => props.onSelect(note)}
+          onContextMenu={event => openNoteMenu(event, note)}
           onDragStart={event => {
             event.dataTransfer.setData(NOTE_DRAG_TYPE, note.id);
             event.dataTransfer.effectAllowed = 'move';
@@ -113,7 +208,7 @@ function FileExplorer(props: Props) {
           }}
           onDragEnd={resetDrag}
           className={`mb-0.5 block w-full cursor-grab px-2.5 py-1.5 text-left transition-colors active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-strong ${
-            isSelected
+            isSelected || isMenuTarget
               ? 'bg-selection/45 text-ink'
               : 'text-secondary hover:bg-hover/60 hover:text-ink'
           } ${draggedId === note.id ? 'opacity-40' : ''}`}
@@ -170,7 +265,10 @@ function FileExplorer(props: Props) {
   });
 
   return (
-    <div className="min-h-0 flex-1 overflow-auto px-2.5 pb-4 [scrollbar-width:thin]">
+    <div
+      className="min-h-0 flex-1 overflow-auto px-2.5 pb-4 [scrollbar-width:thin]"
+      onScroll={() => { if (contextMenu) setContextMenu(null); }}
+    >
       <p role="status" className="sr-only">{announcement}</p>
       {filtering ? (
         <div>
@@ -300,6 +398,119 @@ function FileExplorer(props: Props) {
             </button>
           ))}
         </div>
+      )}
+
+      {contextMenu && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={menuRef}
+          role="menu"
+          aria-label={`Acciones de ${contextMenu.note.title || 'Sin título'}`}
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          className="motion-menu fixed z-50 w-52 border border-strong bg-surface p-1 text-ink shadow-xl shadow-black/40"
+        >
+          <Button
+            variant="menu"
+            role="menuitem"
+            className="py-1.5!"
+            onClick={() => {
+              const target = contextMenu.note;
+              setContextMenu(null);
+              props.onSelect(target);
+            }}
+          >
+            <Page size={14} />Abrir página
+          </Button>
+          {props.onRenameNote && (
+            <Button
+              variant="menu"
+              role="menuitem"
+              className="py-1.5!"
+              onClick={() => {
+                const target = contextMenu.note;
+                setContextMenu(null);
+                setRenamingId(target.id);
+                setRenameValue(target.title);
+              }}
+            >
+              <EditPencil size={14} />Renombrar
+            </Button>
+          )}
+          {props.onDuplicateNote && (
+            <Button
+              variant="menu"
+              role="menuitem"
+              className="py-1.5!"
+              onClick={() => {
+                const target = contextMenu.note;
+                setContextMenu(null);
+                props.onDuplicateNote?.(target);
+              }}
+            >
+              <Copy size={14} />Duplicar
+            </Button>
+          )}
+          {props.onToggleFavorite && (
+            <Button
+              variant="menu"
+              role="menuitem"
+              className="py-1.5!"
+              onClick={() => {
+                const id = contextMenu.note.id;
+                setContextMenu(null);
+                props.onToggleFavorite?.(id);
+              }}
+            >
+              <Star size={14} fill={contextMenu.note.favorite ? 'currentColor' : 'none'} />
+              {contextMenu.note.favorite ? 'Quitar de favoritas' : 'Añadir a favoritas'}
+            </Button>
+          )}
+          {props.onChangeNoteIcon && (
+            <Button
+              variant="menu"
+              role="menuitem"
+              className="py-1.5!"
+              onClick={() => {
+                const target = contextMenu.note;
+                setContextMenu(null);
+                props.onChangeNoteIcon?.(target);
+              }}
+            >
+              <Palette size={14} />Cambiar icono
+            </Button>
+          )}
+          {props.onMoveNoteDialog && notebooks.length > 1 && (
+            <Button
+              variant="menu"
+              role="menuitem"
+              className="py-1.5!"
+              onClick={() => {
+                const target = contextMenu.note;
+                setContextMenu(null);
+                props.onMoveNoteDialog?.(target);
+              }}
+            >
+              <Book size={14} />Mover a…
+            </Button>
+          )}
+          {props.onDeleteNote && (
+            <>
+              <div className="my-1 h-px bg-line" role="separator" />
+              <Button
+                variant="menuDanger"
+                role="menuitem"
+                className="py-1.5!"
+                onClick={() => {
+                  const id = contextMenu.note.id;
+                  setContextMenu(null);
+                  props.onDeleteNote?.(id);
+                }}
+              >
+                <Trash size={14} />Eliminar
+              </Button>
+            </>
+          )}
+        </div>,
+        document.body,
       )}
     </div>
   );
