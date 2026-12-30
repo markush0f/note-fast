@@ -84,9 +84,11 @@ function createDeltaHarness() {
 }
 
 describe('delta sync routes', () => {
-  it('validates delta payloads strictly', () => {
+  it('validates delta payloads strictly including free toolbar coordinates', () => {
     expect(isValidDeltaPayload({ notes: [], notebooks: [] })).toBe(true)
     expect(isValidDeltaPayload({ deletedNoteIds: ['n1'] })).toBe(true)
+    expect(isValidDeltaPayload({ settings: { theme: 'dark', toolbarPosition: { x: 0.96, y: 0.1 } } })).toBe(true)
+    expect(isValidDeltaPayload({ settings: { toolbarPosition: { x: 2, y: 0.1 } } })).toBe(false)
     expect(isValidDeltaPayload({ notes: [{ id: 123 }] })).toBe(false)
     expect(isValidDeltaPayload(null)).toBe(false)
   })

@@ -46,7 +46,7 @@ export function computeWorkspaceDelta(previous: Workspace | undefined, next: Wor
   const settingsChanged = !previous
     || previous.theme !== next.theme
     || previous.editorSpacing !== next.editorSpacing
-    || previous.toolbarPosition !== next.toolbarPosition;
+    || !same(previous.toolbarPosition, next.toolbarPosition);
 
   return {
     ...(changedNotes.length ? { notes: changedNotes } : {}),

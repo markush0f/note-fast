@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { fileRoutes } from './files'
 import { FilesystemBlobStore, type FileBlobStore } from './file-storage'
-import { deltaSyncRoutes } from './sync-delta'
+import { deltaSyncRoutes, loadNormalizedWorkspace } from './sync-delta'
 import { chatgptConnection } from './chatgpt'
 import { assistantRoutes } from './assistant'
 import { cors } from 'hono/cors'
@@ -142,8 +142,8 @@ export function createApp({ auth, checkDatabase, config, database, blobStore }: 
   app.get('/api/sync', async c => {
     const user = await authenticatedUser(c.req.raw)
     if (!user) return c.json({ error: 'unauthorized' }, 401)
-    const result = await database.query('SELECT payload, revision FROM user_workspace WHERE user_id = $1', [user.id])
-    return c.json({ workspace: result.rows[0]?.payload ?? null, revision: result.rows[0]?.revision ?? 0, delta: true })
+    const { workspace, revision } = await loadNormalizedWorkspace(database, user.id)
+    return c.json({ workspace, revision, delta: true })
   })
   app.put('/api/sync', async c => {
     const user = await authenticatedUser(c.req.raw)

@@ -23,10 +23,36 @@ export interface DeltaNotebook {
   deletedAt?: string
 }
 
+export type DeltaToolbarPosition = string | { x: number; y: number }
+
 export interface DeltaSettings {
   theme?: string
   editorSpacing?: string
-  toolbarPosition?: string
+  toolbarPosition?: DeltaToolbarPosition
+}
+
+function isValidToolbarPosition(value: unknown): value is DeltaToolbarPosition {
+  if (typeof value === 'string') return value.length <= 64
+  if (!isRecord(value)) return false
+  return typeof value.x === 'number' && Number.isFinite(value.x) && value.x >= 0 && value.x <= 1
+    && typeof value.y === 'number' && Number.isFinite(value.y) && value.y >= 0 && value.y <= 1
+}
+
+function serializeToolbarPosition(value: unknown): string | null {
+  if (typeof value === 'string') return value
+  if (isValidToolbarPosition(value) && typeof value !== 'string') return JSON.stringify({ x: value.x, y: value.y })
+  return null
+}
+
+function deserializeToolbarPosition(raw: string | null): DeltaToolbarPosition | undefined {
+  if (!raw) return undefined
+  if (raw.startsWith('{')) {
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (isValidToolbarPosition(parsed)) return parsed
+    } catch { return undefined }
+  }
+  return raw
 }
 
 export interface DeltaPushPayload {
@@ -80,7 +106,7 @@ export function isValidDeltaPayload(value: unknown): value is DeltaPushPayload {
     const { theme, editorSpacing, toolbarPosition } = value.settings
     if ((theme !== undefined && typeof theme !== 'string')
       || (editorSpacing !== undefined && typeof editorSpacing !== 'string')
-      || (toolbarPosition !== undefined && typeof toolbarPosition !== 'string')) {
+      || (toolbarPosition !== undefined && !isValidToolbarPosition(toolbarPosition))) {
       return false
     }
   }
@@ -173,10 +199,92 @@ async function hydrateFromLegacyWorkspace(client: PoolClient, userId: string, re
       userId,
       typeof payload.theme === 'string' ? payload.theme : null,
       typeof payload.editorSpacing === 'string' ? payload.editorSpacing : null,
-      typeof payload.toolbarPosition === 'string' ? payload.toolbarPosition : null,
+      serializeToolbarPosition(payload.toolbarPosition),
       revision || 1,
     ],
   )
+}
+
+async function ensureHydratedFromLegacy(client: PoolClient, userId: string, revision: number, payload: unknown) {
+  if (!payload) return
+  const count = await client.query<{ total: string }>(
+    'SELECT ((SELECT COUNT(*) FROM user_note WHERE user_id = $1) + (SELECT COUNT(*) FROM user_notebook WHERE user_id = $1))::text AS total',
+    [userId],
+  )
+  if (Number(count.rows[0]?.total ?? '0') === 0) {
+    await hydrateFromLegacyWorkspace(client, userId, revision, payload)
+  }
+}
+
+export async function loadNormalizedWorkspace(
+  database: Pick<Pool, 'query' | 'connect'>,
+  userId: string,
+): Promise<{ workspace: unknown; revision: number }> {
+  const ws = await database.query<{ payload: unknown; revision: number }>(
+    'SELECT payload, revision FROM user_workspace WHERE user_id = $1',
+    [userId],
+  )
+  const revision = ws.rows[0]?.revision ?? 0
+  const legacyPayload = ws.rows[0]?.payload ?? null
+
+  const [notebooksRes, notesRes, settingsRes] = await Promise.all([
+    database.query<{
+      id: string; name: string; description: string; icon: string | null; deleted_at: Date | string | null
+    }>(
+      'SELECT id, name, description, icon, deleted_at FROM user_notebook WHERE user_id = $1',
+      [userId],
+    ),
+    database.query<{
+      id: string; notebook_id: string; title: string; content: string; favorite: boolean
+      icon: string | null; created_at: Date | string; updated_at: Date | string; deleted_at: Date | string | null
+    }>(
+      'SELECT id, notebook_id, title, content, favorite, icon, created_at, updated_at, deleted_at FROM user_note WHERE user_id = $1',
+      [userId],
+    ),
+    database.query<{
+      theme: string | null; editor_spacing: string | null; toolbar_position: string | null
+    }>(
+      'SELECT theme, editor_spacing, toolbar_position FROM user_settings WHERE user_id = $1',
+      [userId],
+    ),
+  ])
+
+  if (!notebooksRes.rows.length && !notesRes.rows.length && !settingsRes.rows.length) {
+    return { workspace: legacyPayload, revision }
+  }
+
+  const toIso = (value: Date | string | null) => value == null ? undefined : (value instanceof Date ? value.toISOString() : value)
+  const notebooks: DeltaNotebook[] = notebooksRes.rows.map(row => ({
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    ...(row.icon ? { icon: row.icon } : {}),
+    ...(row.deleted_at ? { deletedAt: toIso(row.deleted_at) } : {}),
+  }))
+  const notes: DeltaNote[] = notesRes.rows.map(row => ({
+    id: row.id,
+    notebookId: row.notebook_id,
+    title: row.title,
+    content: row.content,
+    favorite: row.favorite,
+    ...(row.icon ? { icon: row.icon } : {}),
+    createdAt: toIso(row.created_at)!,
+    updatedAt: toIso(row.updated_at)!,
+    ...(row.deleted_at ? { deletedAt: toIso(row.deleted_at) } : {}),
+  }))
+  const settingsRow = settingsRes.rows[0]
+  const toolbarPosition = deserializeToolbarPosition(settingsRow?.toolbar_position ?? null)
+  return {
+    revision,
+    workspace: {
+      version: 4,
+      notebooks,
+      notes,
+      ...(settingsRow?.theme ? { theme: settingsRow.theme } : {}),
+      ...(settingsRow?.editor_spacing ? { editorSpacing: settingsRow.editor_spacing } : {}),
+      ...(toolbarPosition !== undefined ? { toolbarPosition } : {}),
+    },
+  }
 }
 
 export function deltaSyncRoutes(
@@ -207,13 +315,7 @@ export function deltaSyncRoutes(
 
       // If this user only has a legacy monolithic workspace, lazily backfill normalized tables once.
       if (since === 0 && ws.rows[0]?.payload) {
-        const count = await client.query<{ total: string }>(
-          'SELECT ((SELECT COUNT(*) FROM user_note WHERE user_id = $1) + (SELECT COUNT(*) FROM user_notebook WHERE user_id = $1))::text AS total',
-          [user.id],
-        )
-        if (Number(count.rows[0]?.total ?? '0') === 0) {
-          await hydrateFromLegacyWorkspace(client, user.id, revision, ws.rows[0].payload)
-        }
+        await ensureHydratedFromLegacy(client, user.id, revision, ws.rows[0].payload)
       }
 
       const [notebooksRes, notesRes, settingsRes] = await Promise.all([
@@ -259,10 +361,11 @@ export function deltaSyncRoutes(
         ...(row.deleted_at ? { deletedAt: toIso(row.deleted_at) } : {}),
       }))
       const settingsRow = settingsRes.rows[0]
+      const toolbarPosition = deserializeToolbarPosition(settingsRow?.toolbar_position ?? null)
       const settings: DeltaSettings | undefined = settingsRow ? {
         ...(settingsRow.theme ? { theme: settingsRow.theme } : {}),
         ...(settingsRow.editor_spacing ? { editorSpacing: settingsRow.editor_spacing } : {}),
-        ...(settingsRow.toolbar_position ? { toolbarPosition: settingsRow.toolbar_position } : {}),
+        ...(toolbarPosition !== undefined ? { toolbarPosition } : {}),
       } : undefined
 
       return c.json({ revision, full: since === 0, notebooks, notes, ...(settings ? { settings } : {}) })
@@ -289,14 +392,18 @@ export function deltaSyncRoutes(
       await client.query('BEGIN')
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [user.id])
 
-      const current = await client.query<{ revision: number }>(
-        'SELECT revision FROM user_workspace WHERE user_id = $1 FOR UPDATE',
+      const current = await client.query<{ revision: number; payload: unknown }>(
+        'SELECT revision, payload FROM user_workspace WHERE user_id = $1 FOR UPDATE',
         [user.id],
       )
       const currentRev = current.rows[0]?.revision ?? 0
       if (currentRev !== expectedRev) {
         await client.query('ROLLBACK')
         return c.json({ error: 'sync_conflict', revision: currentRev }, 409)
+      }
+      // Ensure pre-existing legacy workspace rows are backfilled before applying an incremental delta.
+      if (current.rows[0]?.payload) {
+        await ensureHydratedFromLegacy(client, user.id, currentRev, current.rows[0].payload)
       }
       const nextRev = currentRev + 1
 
@@ -326,7 +433,7 @@ export function deltaSyncRoutes(
              toolbar_position = EXCLUDED.toolbar_position,
              revision = EXCLUDED.revision,
              updated_at = NOW()`,
-          [user.id, body.settings.theme ?? null, body.settings.editorSpacing ?? null, body.settings.toolbarPosition ?? null, nextRev],
+          [user.id, body.settings.theme ?? null, body.settings.editorSpacing ?? null, serializeToolbarPosition(body.settings.toolbarPosition), nextRev],
         )
       }
 
