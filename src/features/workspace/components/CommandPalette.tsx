@@ -187,7 +187,7 @@ export default function CommandPalette({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-overlay px-4 pt-[11vh]"
+      className="motion-backdrop fixed inset-0 z-50 flex items-start justify-center bg-overlay px-4 pt-[11vh]"
       onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}
     >
       <div
@@ -195,7 +195,7 @@ export default function CommandPalette({
         aria-modal="true"
         aria-label="Paleta de comandos"
         onKeyDown={handleKeyDown}
-        className="flex max-h-[72vh] w-full max-w-xl flex-col border border-strong bg-surface text-ink shadow-2xl"
+        className="motion-dialog flex max-h-[72vh] w-full max-w-xl flex-col border border-strong bg-surface text-ink shadow-2xl"
       >
         <div className="flex items-center gap-3 border-b border-line px-4 py-3">
           <Search size={16} className="shrink-0 text-muted" />

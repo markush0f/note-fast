@@ -37,6 +37,11 @@
     border-radius: 0 !important;
   }
   :root {
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-panel: cubic-bezier(0.22, 1, 0.36, 1);
+    --duration-fast: 120ms;
+    --duration-base: 180ms;
+    --duration-panel: 240ms;
     color-scheme: dark;
     --color-ink: #f5f5f5;
     --color-secondary: #c4c4c4;
@@ -124,33 +129,43 @@
   display: grid;
   --chat-width: 0px;
   grid-template-columns: 260px minmax(0, 1fr) var(--chat-width);
-  transition: grid-template-columns 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: grid-template-columns 180ms var(--ease-out);
 }
 
 .app-sidebar {
   min-width: 0;
   overflow: hidden;
-  opacity: 1;
-  transition: opacity 180ms ease;
+  justify-content: flex-end;
+  border-right-width: 1px;
+  transition: border-color 180ms var(--ease-out);
+}
+
+.app-sidebar-inner {
+  width: 260px;
+  min-width: 260px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 @media (min-width: 651px) and (max-width: 900px) {
   .app-shell { grid-template-columns: 230px minmax(0, 1fr) var(--chat-width); }
+  .app-sidebar-inner { width: 230px; min-width: 230px; }
 }
 
 @media (min-width: 651px) {
-  .app-shell.sidebar-collapsed { grid-template-columns: 0 minmax(0, 1fr) var(--chat-width); }
+  .app-shell.sidebar-collapsed { grid-template-columns: 0px minmax(0, 1fr) var(--chat-width); }
   .app-shell.sidebar-collapsed .app-sidebar {
-    visibility: hidden;
-    opacity: 0;
+    border-color: transparent;
     pointer-events: none;
-    transition: opacity 180ms ease, visibility 0s linear 180ms;
   }
 }
 
 @media (max-width: 650px) {
   .app-shell { grid-template-columns: minmax(0, 1fr); transition: none; }
-  .app-sidebar { opacity: 1; visibility: visible; pointer-events: auto; }
+  .app-sidebar { pointer-events: auto; }
+  .app-sidebar-inner { width: 100%; min-width: 0; }
 }
 
 .chat-slot {
@@ -158,12 +173,14 @@
   min-height: 0;
   overflow: hidden;
   visibility: hidden;
-  transition: visibility 0s linear 280ms;
+  opacity: 0;
+  transition: opacity 140ms var(--ease-out), visibility 0s linear var(--duration-panel);
 }
 
 .chat-slot.is-open {
   visibility: visible;
-  transition-delay: 0s;
+  opacity: 1;
+  transition: opacity var(--duration-base) var(--ease-out) 40ms, visibility 0s linear 0s;
 }
 
 .chat-panel {
@@ -182,16 +199,72 @@
     z-index: 30;
     width: min(380px, 100%);
     transform: translateX(100%);
-    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 280ms;
+    transition: transform var(--duration-panel) var(--ease-panel), opacity var(--duration-base) var(--ease-out), visibility 0s linear var(--duration-panel);
   }
   .chat-slot.is-open {
     transform: translateX(0);
-    box-shadow: -12px 0 40px #00000014;
-    transition-delay: 0s;
+    box-shadow: -12px 0 40px #00000038;
+    transition: transform var(--duration-panel) var(--ease-panel), opacity var(--duration-base) var(--ease-out), visibility 0s linear 0s;
   }
   .chat-panel { width: 100%; }
 }
 
+/* Intentional architectural motion — fast, crisp exponential ease-out */
+@keyframes ntbk-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ntbk-dialog-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ntbk-menu-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ntbk-view-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.motion-backdrop {
+  animation: ntbk-fade-in 150ms var(--ease-out) both;
+}
+
+.motion-dialog {
+  animation: ntbk-dialog-in var(--duration-base) var(--ease-out) both;
+  transform-origin: top center;
+}
+
+.motion-menu {
+  animation: ntbk-menu-in var(--duration-fast) var(--ease-out) both;
+  transform-origin: top right;
+}
+
+.motion-view {
+  animation: ntbk-view-in 160ms var(--ease-out) both;
+}
+
+.tree-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows var(--duration-base) var(--ease-out), opacity 130ms var(--ease-out);
+}
+
+.tree-collapse[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.tree-collapse > div {
+  overflow: hidden;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .app-shell, .app-sidebar, .chat-slot { transition: none !important; }
+  .app-shell, .app-sidebar, .chat-slot, .tree-collapse { transition: none !important; }
+  .motion-backdrop, .motion-dialog, .motion-menu, .motion-view { animation: none !important; }
 }

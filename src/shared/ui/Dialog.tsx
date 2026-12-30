@@ -34,7 +34,7 @@ export default function Dialog({
   }, []);
   return (
     <div
-      className={wide ? 'fixed inset-0 z-50 grid place-items-center bg-overlay p-0 sm:p-5' : 'fixed inset-0 z-50 grid place-items-center bg-overlay p-5'}
+      className={wide ? 'motion-backdrop fixed inset-0 z-50 grid place-items-center bg-overlay p-0 sm:p-5' : 'motion-backdrop fixed inset-0 z-50 grid place-items-center bg-overlay p-5'}
       onClick={onClose}
     >
       <section
@@ -43,7 +43,7 @@ export default function Dialog({
         aria-modal="true"
         aria-labelledby={`${id}-heading`}
         aria-describedby={description ? `${id}-description` : undefined}
-        className={wide ? "max-h-dvh w-full max-w-300 overflow-y-auto border border-line bg-surface p-4 max-sm:h-dvh sm:max-h-[calc(100dvh-2.5rem)] sm:rounded-lg sm:p-6" : "max-h-[calc(100dvh-2.5rem)] w-full max-w-90 overflow-y-auto rounded-lg border border-line bg-surface p-6.5"}
+        className={wide ? "motion-dialog max-h-dvh w-full max-w-300 overflow-y-auto border border-line bg-surface p-4 max-sm:h-dvh sm:max-h-[calc(100dvh-2.5rem)] sm:p-6" : "motion-dialog max-h-[calc(100dvh-2.5rem)] w-full max-w-90 overflow-y-auto border border-line bg-surface p-6.5"}
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           if (event.key === "Escape" && !event.defaultPrevented) {
