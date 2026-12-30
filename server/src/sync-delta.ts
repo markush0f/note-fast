@@ -1,0 +1,325 @@
+import type { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
+import type { Pool, PoolClient } from 'pg'
+
+export interface DeltaNote {
+  id: string
+  notebookId: string
+  title: string
+  content: string
+  favorite: boolean
+  icon?: string
+  createdAt: string
+  updatedAt: string
+  deletedAt?: string
+}
+
+export interface DeltaNotebook {
+  id: string
+  name: string
+  description: string
+  icon?: string
+  deletedAt?: string
+}
+
+export interface DeltaSettings {
+  theme?: string
+  editorSpacing?: string
+  toolbarPosition?: string
+}
+
+export interface DeltaPushPayload {
+  notes?: DeltaNote[]
+  notebooks?: DeltaNotebook[]
+  deletedNoteIds?: string[]
+  deletedNotebookIds?: string[]
+  settings?: DeltaSettings
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isValidNote(value: unknown): value is DeltaNote {
+  if (!isRecord(value)) return false
+  return typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 128
+    && typeof value.notebookId === 'string' && value.notebookId.length > 0 && value.notebookId.length <= 128
+    && typeof value.title === 'string'
+    && typeof value.content === 'string'
+    && typeof value.favorite === 'boolean'
+    && typeof value.createdAt === 'string'
+    && typeof value.updatedAt === 'string'
+    && (value.icon === undefined || typeof value.icon === 'string')
+    && (value.deletedAt === undefined || typeof value.deletedAt === 'string')
+}
+
+function isValidNotebook(value: unknown): value is DeltaNotebook {
+  if (!isRecord(value)) return false
+  return typeof value.id === 'string' && value.id.length > 0 && value.id.length <= 128
+    && typeof value.name === 'string'
+    && typeof value.description === 'string'
+    && (value.icon === undefined || typeof value.icon === 'string')
+    && (value.deletedAt === undefined || typeof value.deletedAt === 'string')
+}
+
+function isStringIdArray(value: unknown, max: number): value is string[] {
+  return Array.isArray(value) && value.length <= max
+    && value.every(item => typeof item === 'string' && item.length > 0 && item.length <= 128)
+}
+
+export function isValidDeltaPayload(value: unknown): value is DeltaPushPayload {
+  if (!isRecord(value)) return false
+  if (value.notes !== undefined && (!Array.isArray(value.notes) || value.notes.length > 5_000 || !value.notes.every(isValidNote))) return false
+  if (value.notebooks !== undefined && (!Array.isArray(value.notebooks) || value.notebooks.length > 1_000 || !value.notebooks.every(isValidNotebook))) return false
+  if (value.deletedNoteIds !== undefined && !isStringIdArray(value.deletedNoteIds, 5_000)) return false
+  if (value.deletedNotebookIds !== undefined && !isStringIdArray(value.deletedNotebookIds, 1_000)) return false
+  if (value.settings !== undefined) {
+    if (!isRecord(value.settings)) return false
+    const { theme, editorSpacing, toolbarPosition } = value.settings
+    if ((theme !== undefined && typeof theme !== 'string')
+      || (editorSpacing !== undefined && typeof editorSpacing !== 'string')
+      || (toolbarPosition !== undefined && typeof toolbarPosition !== 'string')) {
+      return false
+    }
+  }
+  return true
+}
+
+async function hydrateFromLegacyWorkspace(client: PoolClient, userId: string, revision: number, payload: unknown) {
+  if (!isRecord(payload) || Number(payload.version) !== 4) return
+  const notebooks = Array.isArray(payload.notebooks) ? payload.notebooks.filter(isValidNotebook) : []
+  const notes = Array.isArray(payload.notes) ? payload.notes.filter(isValidNote) : []
+  for (const book of notebooks) {
+    await client.query(
+      `INSERT INTO user_notebook (user_id, id, name, description, icon, deleted_at, revision, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+       ON CONFLICT (user_id, id) DO NOTHING`,
+      [userId, book.id, book.name, book.description, book.icon ?? null, book.deletedAt ?? null, revision || 1],
+    )
+  }
+  for (const note of notes) {
+    await client.query(
+      `INSERT INTO user_note (user_id, id, notebook_id, title, content, favorite, icon, created_at, updated_at, deleted_at, revision)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       ON CONFLICT (user_id, id) DO NOTHING`,
+      [userId, note.id, note.notebookId, note.title, note.content, note.favorite, note.icon ?? null, note.createdAt, note.updatedAt, note.deletedAt ?? null, revision || 1],
+    )
+  }
+  await client.query(
+    `INSERT INTO user_settings (user_id, theme, editor_spacing, toolbar_position, revision, updated_at)
+     VALUES ($1, $2, $3, $4, $5, NOW())
+     ON CONFLICT (user_id) DO NOTHING`,
+    [
+      userId,
+      typeof payload.theme === 'string' ? payload.theme : null,
+      typeof payload.editorSpacing === 'string' ? payload.editorSpacing : null,
+      typeof payload.toolbarPosition === 'string' ? payload.toolbarPosition : null,
+      revision || 1,
+    ],
+  )
+}
+
+export function deltaSyncRoutes(
+  app: Hono<{ Bindings: { clientIp?: string } }>,
+  database: Pick<Pool, 'query' | 'connect'>,
+  userFor: (request: Request) => Promise<{ id: string } | undefined>,
+) {
+  app.use('/api/sync/delta', bodyLimit({
+    maxSize: 5 * 1024 * 1024,
+    onError: (c) => c.json({ error: 'request_too_large' }, 413),
+  }))
+
+  app.get('/api/sync/delta', async (c) => {
+    const user = await userFor(c.req.raw)
+    if (!user) return c.json({ error: 'unauthorized' }, 401)
+    const sinceParam = c.req.query('since') ?? '0'
+    if (!/^\d{1,9}$/.test(sinceParam)) return c.json({ error: 'invalid_since' }, 400)
+    const since = Number(sinceParam)
+
+    const client = await database.connect()
+    try {
+      await client.query('BEGIN')
+      const ws = await client.query<{ revision: number; payload: unknown }>(
+        'SELECT revision, payload FROM user_workspace WHERE user_id = $1',
+        [user.id],
+      )
+      const revision = ws.rows[0]?.revision ?? 0
+
+      // If this user only has a legacy monolithic workspace, lazily backfill normalized tables once.
+      if (since === 0 && ws.rows[0]?.payload) {
+        const count = await client.query<{ total: string }>(
+          'SELECT ((SELECT COUNT(*) FROM user_note WHERE user_id = $1) + (SELECT COUNT(*) FROM user_notebook WHERE user_id = $1))::text AS total',
+          [user.id],
+        )
+        if (Number(count.rows[0]?.total ?? '0') === 0) {
+          await hydrateFromLegacyWorkspace(client, user.id, revision, ws.rows[0].payload)
+        }
+      }
+
+      const [notebooksRes, notesRes, settingsRes] = await Promise.all([
+        client.query<{
+          id: string; name: string; description: string; icon: string | null; deleted_at: Date | string | null
+        }>(
+          'SELECT id, name, description, icon, deleted_at FROM user_notebook WHERE user_id = $1 AND revision > $2',
+          [user.id, since],
+        ),
+        client.query<{
+          id: string; notebook_id: string; title: string; content: string; favorite: boolean
+          icon: string | null; created_at: Date | string; updated_at: Date | string; deleted_at: Date | string | null
+        }>(
+          'SELECT id, notebook_id, title, content, favorite, icon, created_at, updated_at, deleted_at FROM user_note WHERE user_id = $1 AND revision > $2',
+          [user.id, since],
+        ),
+        client.query<{
+          theme: string | null; editor_spacing: string | null; toolbar_position: string | null
+        }>(
+          'SELECT theme, editor_spacing, toolbar_position FROM user_settings WHERE user_id = $1 AND revision > $2',
+          [user.id, since],
+        ),
+      ])
+      await client.query('COMMIT')
+
+      const toIso = (value: Date | string | null) => value == null ? undefined : (value instanceof Date ? value.toISOString() : value)
+      const notebooks: DeltaNotebook[] = notebooksRes.rows.map(row => ({
+        id: row.id,
+        name: row.name,
+        description: row.description,
+        ...(row.icon ? { icon: row.icon } : {}),
+        ...(row.deleted_at ? { deletedAt: toIso(row.deleted_at) } : {}),
+      }))
+      const notes: DeltaNote[] = notesRes.rows.map(row => ({
+        id: row.id,
+        notebookId: row.notebook_id,
+        title: row.title,
+        content: row.content,
+        favorite: row.favorite,
+        ...(row.icon ? { icon: row.icon } : {}),
+        createdAt: toIso(row.created_at)!,
+        updatedAt: toIso(row.updated_at)!,
+        ...(row.deleted_at ? { deletedAt: toIso(row.deleted_at) } : {}),
+      }))
+      const settingsRow = settingsRes.rows[0]
+      const settings: DeltaSettings | undefined = settingsRow ? {
+        ...(settingsRow.theme ? { theme: settingsRow.theme } : {}),
+        ...(settingsRow.editor_spacing ? { editorSpacing: settingsRow.editor_spacing } : {}),
+        ...(settingsRow.toolbar_position ? { toolbarPosition: settingsRow.toolbar_position } : {}),
+      } : undefined
+
+      return c.json({ revision, full: since === 0, notebooks, notes, ...(settings ? { settings } : {}) })
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  })
+
+  app.post('/api/sync/delta', async (c) => {
+    const user = await userFor(c.req.raw)
+    if (!user) return c.json({ error: 'unauthorized' }, 401)
+    const expected = c.req.header('If-Match') ?? ''
+    if (!/^\d{1,9}$/.test(expected)) return c.json({ error: 'revision_required' }, 428)
+    let body: unknown
+    try { body = await c.req.json() } catch { return c.json({ error: 'invalid_delta' }, 400) }
+    if (!isValidDeltaPayload(body)) return c.json({ error: 'invalid_delta' }, 400)
+
+    const expectedRev = Number(expected)
+    const client = await database.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [user.id])
+
+      const current = await client.query<{ revision: number }>(
+        'SELECT revision FROM user_workspace WHERE user_id = $1 FOR UPDATE',
+        [user.id],
+      )
+      const currentRev = current.rows[0]?.revision ?? 0
+      if (currentRev !== expectedRev) {
+        await client.query('ROLLBACK')
+        return c.json({ error: 'sync_conflict', revision: currentRev }, 409)
+      }
+      const nextRev = currentRev + 1
+
+      for (const book of body.notebooks ?? []) {
+        await client.query(
+          `INSERT INTO user_notebook (user_id, id, name, description, icon, deleted_at, revision, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+           ON CONFLICT (user_id, id) DO UPDATE SET
+             name = EXCLUDED.name,
+             description = EXCLUDED.description,
+             icon = EXCLUDED.icon,
+             deleted_at = EXCLUDED.deleted_at,
+             revision = EXCLUDED.revision,
+             updated_at = NOW()`,
+          [user.id, book.id, book.name, book.description, book.icon ?? null, book.deletedAt ?? null, nextRev],
+        )
+      }
+
+      for (const note of body.notes ?? []) {
+        await client.query(
+          `INSERT INTO user_note (user_id, id, notebook_id, title, content, favorite, icon, created_at, updated_at, deleted_at, revision)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+           ON CONFLICT (user_id, id) DO UPDATE SET
+             notebook_id = EXCLUDED.notebook_id,
+             title = EXCLUDED.title,
+             content = EXCLUDED.content,
+             favorite = EXCLUDED.favorite,
+             icon = EXCLUDED.icon,
+             updated_at = EXCLUDED.updated_at,
+             deleted_at = EXCLUDED.deleted_at,
+             revision = EXCLUDED.revision`,
+          [user.id, note.id, note.notebookId, note.title, note.content, note.favorite, note.icon ?? null, note.createdAt, note.updatedAt, note.deletedAt ?? null, nextRev],
+        )
+      }
+
+      if (body.deletedNoteIds?.length) {
+        await client.query(
+          'DELETE FROM user_note WHERE user_id = $1 AND id = ANY($2::text[])',
+          [user.id, body.deletedNoteIds],
+        )
+      }
+      if (body.deletedNotebookIds?.length) {
+        await client.query(
+          'DELETE FROM user_notebook WHERE user_id = $1 AND id = ANY($2::text[])',
+          [user.id, body.deletedNotebookIds],
+        )
+      }
+
+      if (body.settings) {
+        await client.query(
+          `INSERT INTO user_settings (user_id, theme, editor_spacing, toolbar_position, revision, updated_at)
+           VALUES ($1, $2, $3, $4, $5, NOW())
+           ON CONFLICT (user_id) DO UPDATE SET
+             theme = EXCLUDED.theme,
+             editor_spacing = EXCLUDED.editor_spacing,
+             toolbar_position = EXCLUDED.toolbar_position,
+             revision = EXCLUDED.revision,
+             updated_at = NOW()`,
+          [user.id, body.settings.theme ?? null, body.settings.editorSpacing ?? null, body.settings.toolbarPosition ?? null, nextRev],
+        )
+      }
+
+      // Bump workspace revision so optimistic locking stays consistent across delta & legacy endpoints.
+      if (current.rows.length) {
+        await client.query(
+          'UPDATE user_workspace SET revision = $2, updated_at = NOW() WHERE user_id = $1',
+          [user.id, nextRev],
+        )
+      } else {
+        await client.query(
+          `INSERT INTO user_workspace (user_id, payload, revision, updated_at)
+           VALUES ($1, '{"version":4,"notes":[],"notebooks":[]}'::jsonb, $2, NOW())`,
+          [user.id, nextRev],
+        )
+      }
+
+      await client.query('COMMIT')
+      return c.json({ revision: nextRev })
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  })
+}

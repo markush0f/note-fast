@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
 import { fileRoutes } from './files'
+import { FilesystemBlobStore, type FileBlobStore } from './file-storage'
+import { deltaSyncRoutes } from './sync-delta'
 import { chatgptConnection } from './chatgpt'
 import { assistantRoutes } from './assistant'
 import { cors } from 'hono/cors'
@@ -28,10 +30,11 @@ interface Dependencies {
   auth: Pick<Auth, 'handler' | 'api'>
   checkDatabase: () => Promise<void>
   database: Pick<Pool, 'query' | 'connect'>
-  config: Pick<Config, 'origins' | 'authUrl'> & Partial<Pick<Config, 'ollamaBaseUrl' | 'cloudProviders' | 'authSecret' | 'production'>>
+  config: Pick<Config, 'origins' | 'authUrl'> & Partial<Pick<Config, 'ollamaBaseUrl' | 'cloudProviders' | 'authSecret' | 'production' | 'fileStorageDir'>>
+  blobStore?: FileBlobStore
 }
 
-export function createApp({ auth, checkDatabase, config, database }: Dependencies) {
+export function createApp({ auth, checkDatabase, config, database, blobStore }: Dependencies) {
   const app = new Hono<{ Bindings: { clientIp?: string } }>()
   app.use('*', secureHeaders())
   app.use('/api/*', async (c, next) => {
@@ -92,14 +95,16 @@ export function createApp({ auth, checkDatabase, config, database }: Dependencie
   }
 
   app.use('/api/*', async (c, next) => {
-    if (c.req.path === '/api/sync' || c.req.path.startsWith('/api/files/')) {
+    if (c.req.path === '/api/sync' || c.req.path === '/api/sync/delta' || c.req.path.startsWith('/api/files/')) {
       const user = await authenticatedUser(c.req.raw)
       if (!user) return c.json({ error: 'unauthorized' }, 401)
       if (c.req.header('X-Notebook-User') !== user.id) return c.json({ error: 'account_changed' }, 409)
     }
     await next()
   })
-  fileRoutes(app, database, authenticatedUser)
+  const resolvedBlobStore = blobStore ?? (config.fileStorageDir ? new FilesystemBlobStore(config.fileStorageDir) : undefined)
+  fileRoutes(app, database, authenticatedUser, resolvedBlobStore)
+  deltaSyncRoutes(app, database, authenticatedUser)
   const localChatGPT = config.authSecret && !config.production && config.origins.every(origin => ['127.0.0.1', 'localhost', 'tauri.localhost'].includes(new URL(origin).hostname))
     ? chatgptConnection(config.authSecret, config.origins, database)
     : undefined
@@ -138,7 +143,7 @@ export function createApp({ auth, checkDatabase, config, database }: Dependencie
     const user = await authenticatedUser(c.req.raw)
     if (!user) return c.json({ error: 'unauthorized' }, 401)
     const result = await database.query('SELECT payload, revision FROM user_workspace WHERE user_id = $1', [user.id])
-    return c.json({ workspace: result.rows[0]?.payload ?? null, revision: result.rows[0]?.revision ?? 0 })
+    return c.json({ workspace: result.rows[0]?.payload ?? null, revision: result.rows[0]?.revision ?? 0, delta: true })
   })
   app.put('/api/sync', async c => {
     const user = await authenticatedUser(c.req.raw)
