@@ -16,7 +16,6 @@ import {
   WarningCircle,
   Download,
   MoreHoriz,
-  NavArrowDown,
   Refresh,
   Book,
   Palette,
@@ -408,8 +407,9 @@ export default function App() {
   return withUpdates(
     <div className={`app-shell h-full overflow-hidden ${sidebarVisible ? "sidebar-expanded" : "sidebar-collapsed"} ${chatOpen ? "chat-open" : ""}`}>
       <aside
-        className={`app-sidebar ${mobileEditor ? "hidden min-[651px]:flex" : "flex"} min-h-0 flex-col border-line bg-sidebar min-[651px]:border-r`}
+        className={`app-sidebar ${mobileEditor ? "hidden min-[651px]:flex" : "flex"} min-h-0 border-line bg-sidebar min-[651px]:border-r`}
         aria-label="Cuaderno"
+        aria-hidden={!sidebarVisible && undefined}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
           const input = searchRef.current;
@@ -425,19 +425,20 @@ export default function App() {
           }
         }}
       >
-        <header className="flex items-center justify-between px-5 pt-6 pb-4">
-          <h1 className="flex min-w-0 items-center gap-2 text-[15px] font-semibold">
-            <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="IraNotes" width={36} height={36} className="size-9 shrink-0" />
-            <span className="truncate">Cuadernos</span>
+        <div className="app-sidebar-inner">
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line px-3.5">
+          <h1 className="flex min-w-0 items-center gap-2 text-[13px] font-semibold tracking-[-0.01em] text-ink">
+            <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" width={20} height={20} className="size-5 shrink-0" />
+            <span className="truncate">IraNotes</span>
           </h1>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
             <Button
               variant="icon"
               title="Nuevo cuaderno"
               aria-label="Nuevo cuaderno"
               onClick={() => openNotebookDialog()}
             >
-              <Book size={18} />
+              <Book size={16} />
             </Button>
             <Button
               variant="icon"
@@ -445,7 +446,7 @@ export default function App() {
               aria-label="Nueva página"
               onClick={() => addNote(activeNotebookId ?? undefined)}
             >
-              <Plus size={19} />
+              <Plus size={17} />
             </Button>
             <Button
               variant="icon"
@@ -455,28 +456,28 @@ export default function App() {
               aria-expanded={sidebarVisible}
               onClick={() => setSidebarVisible(false)}
             >
-              <SidebarCollapse size={18} />
+              <SidebarCollapse size={16} />
             </Button>
           </div>
         </header>
-        <div className="flex items-center gap-1.5 px-4 pb-4.5">
-          <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded border border-line px-2 text-faint focus-within:border-strong">
-            <Search size={15} />
+        <div className="flex items-center gap-1.5 px-3 pt-3 pb-2">
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-2 border border-line bg-surface px-2.5 text-faint transition-colors focus-within:border-strong">
+            <Search size={14} className="shrink-0" />
             <input
               ref={searchRef}
-              className="min-w-0 w-full bg-transparent text-xs text-ink outline-none placeholder:text-muted"
+              className="min-w-0 w-full bg-transparent text-xs text-ink outline-none placeholder:text-faint"
               aria-label="Buscar notas"
-              placeholder="Buscar"
+              placeholder="Buscar…"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
             {query ? (
               <button
-                className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
+                className="flex size-5 shrink-0 cursor-pointer items-center justify-center hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
                 aria-label="Limpiar búsqueda"
                 onClick={() => setQuery("")}
               >
-                <Xmark size={14} />
+                <Xmark size={13} />
               </button>
             ) : (
               <button
@@ -484,7 +485,7 @@ export default function App() {
                 onClick={() => setCommandPaletteOpen(true)}
                 aria-label="Abrir paleta de comandos"
                 title={`Paleta de comandos (${formatShortcut("Mod+K")})`}
-                className="hidden shrink-0 cursor-pointer border border-line bg-surface px-1 py-0.5 text-[10px] text-muted hover:border-strong hover:text-ink min-[651px]:inline-block"
+                className="hidden shrink-0 cursor-pointer border border-line bg-subtle px-1 py-0.5 text-[10px] text-muted hover:border-strong hover:text-ink min-[651px]:inline-block"
               >
                 {formatShortcut("Mod+K")}
               </button>
@@ -497,30 +498,31 @@ export default function App() {
             title="Solo favoritas"
             onClick={() => setFavorites((value) => !value)}
           >
-            <Star size={16} fill={favorites ? "currentColor" : "none"} />
+            <Star size={15} fill={favorites ? "currentColor" : "none"} />
           </Button>
         </div>
-        {notebooks.length > 0 && <details className="group mx-4 mb-2 shrink-0 text-xs" onKeyDown={event => {
-          if (event.key !== 'Escape' || !event.currentTarget.open) return;
-          event.stopPropagation();
-          event.currentTarget.open = false;
-          event.currentTarget.querySelector('summary')?.focus();
-        }}>
-          <summary className="flex cursor-pointer list-none items-center gap-2 rounded border border-line bg-surface px-2 py-1.5 text-ink focus-visible:outline-2 focus-visible:outline-strong [&::-webkit-details-marker]:hidden">
-            <span className="text-muted">Buscar en</span>
-            <span className="min-w-0 flex-1 truncate">{searchNotebook?.name ?? 'Todos los cuadernos'}</span>
-            <NavArrowDown size={14} className="shrink-0 group-open:rotate-180" aria-hidden="true" />
-          </summary>
-          <ul className="mt-1 max-h-40 list-none overflow-y-auto rounded border border-line bg-surface p-1" aria-label="Filtrar por cuaderno">
-            {[{ id: '', name: 'Todos los cuadernos' }, ...notebooks].map(book => (
-              <li key={book.id}><Button variant="menu" className="w-full aria-pressed:bg-selection" aria-pressed={(searchNotebook?.id ?? '') === book.id} onClick={event => {
-                setSearchNotebookId(book.id);
-                const details = event.currentTarget.closest('details');
-                if (details) { details.open = false; details.querySelector('summary')?.focus(); }
-              }}>{book.name}</Button></li>
-            ))}
-          </ul>
-        </details>}
+        {(query.trim().length > 0 || Boolean(searchNotebookId)) && notebooks.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1 px-3 pb-2.5" role="group" aria-label="Filtrar por cuaderno">
+            {[{ id: '', name: 'Todos' }, ...notebooks].map(book => {
+              const active = (searchNotebook?.id ?? '') === book.id;
+              return (
+                <button
+                  key={book.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSearchNotebookId(book.id)}
+                  className={`max-w-32 cursor-pointer truncate border px-2 py-0.5 text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-strong ${
+                    active
+                      ? 'border-strong bg-selection text-ink'
+                      : 'border-line bg-transparent text-muted hover:bg-hover hover:text-ink'
+                  }`}
+                >
+                  {book.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
         <FileExplorer
           notes={notes}
           notebooks={notebooks}
@@ -538,38 +540,51 @@ export default function App() {
           onChangeNotebookIcon={book => setIconTarget({ kind: 'notebook', id: book.id })}
           onDeleteNotebook={book => setDeleteNotebookId(book.id)}
         />
-        <div className="shrink-0 border-t border-line p-2.5">
-          <Button variant="menu" aria-expanded={chatOpen} aria-controls={chatOpen ? 'notebook-chat' : undefined} onClick={() => setChatOpen(value => !value)}>
-            <ChatBubble size={16} />
-            Asistente
-          </Button>
-          <Button variant="menu" onClick={() => setTrashOpen(true)}>
-            <Trash size={16} />
-            Papelera
-            {trashedNotes.length + trashedNotebooks.length > 0 && (
-              <span className="text-[11px] text-muted">
-                {trashedNotes.length + trashedNotebooks.length}
-              </span>
+        <div className="shrink-0 border-t border-line">
+          <div className="space-y-0.5 p-2">
+            <Button variant="menu" className="py-1.5!" aria-expanded={chatOpen} aria-controls={chatOpen ? 'notebook-chat' : undefined} onClick={() => setChatOpen(value => !value)}>
+              <ChatBubble size={15} />
+              Asistente
+            </Button>
+            <Button variant="menu" className="py-1.5!" onClick={() => setTrashOpen(true)}>
+              <Trash size={15} />
+              <span className="flex-1">Papelera</span>
+              {trashedNotes.length + trashedNotebooks.length > 0 && (
+                <span className="text-[11px] text-muted tabular-nums">
+                  {trashedNotes.length + trashedNotebooks.length}
+                </span>
+              )}
+            </Button>
+            <Button variant="menu" className="py-1.5!" onClick={() => setSettingsOpen(true)}>
+              <Settings size={15} />
+              Ajustes
+            </Button>
+          </div>
+          <div className="flex items-center justify-between gap-2 border-t border-line/70 px-3 py-2 text-[11px] text-muted">
+            <span className="min-w-0 truncate" title={userEmail}>{import.meta.env.MODE === 'demo' ? 'Modo demo' : userEmail}</span>
+            {import.meta.env.MODE !== 'demo' && (
+              <button
+                type="button"
+                className="shrink-0 cursor-pointer text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-strong"
+                onClick={() => {
+                  if (notebookRef.current?.pending && !window.confirm('Hay cambios pendientes de sincronizar. Se conservarán en este dispositivo para cuando vuelvas a entrar con esta cuenta. ¿Cerrar sesión?')) return;
+                  void (async () => {
+                    try {
+                      await notebookRef.current?.flush();
+                      if (navigator.onLine) await signOut();
+                      else if (desktop) clearAuthToken();
+                      await forgetUser(!navigator.onLine);
+                      notebookRef.current?.stop();
+                      setLoaded(false); setUser(null); setAuthState('signed-out');
+                    } catch { window.alert('No se pudo cerrar sesión. Reintenta.'); }
+                  })();
+                }}
+              >
+                Salir
+              </button>
             )}
-          </Button>
-          <Button variant="menu" onClick={() => setSettingsOpen(true)}>
-            <Settings size={16} />
-            Ajustes
-          </Button>
-          <p className="truncate px-2 py-1 text-[11px] text-muted" title={userEmail}>{import.meta.env.MODE === 'demo' ? 'Demo · datos ficticios' : userEmail}</p>
-          {import.meta.env.MODE !== 'demo' && <Button variant="menu" onClick={() => {
-            if (notebookRef.current?.pending && !window.confirm('Hay cambios pendientes de sincronizar. Se conservarán en este dispositivo para cuando vuelvas a entrar con esta cuenta. ¿Cerrar sesión?')) return;
-            void (async () => {
-              try {
-                await notebookRef.current?.flush();
-                if (navigator.onLine) await signOut();
-                else if (desktop) clearAuthToken();
-                await forgetUser(!navigator.onLine);
-                notebookRef.current?.stop();
-                setLoaded(false); setUser(null); setAuthState('signed-out');
-              } catch { window.alert('No se pudo cerrar sesión. Reintenta.'); }
-            })();
-          }}>Cerrar sesión</Button>}
+          </div>
+        </div>
         </div>
       </aside>
 
@@ -742,6 +757,7 @@ export default function App() {
           )}
         </header>
         {selected ? (
+          <div key={selected.id} className="motion-view flex min-h-0 flex-1 flex-col">
           <EditorErrorBoundary key={selected.id}><Suspense
             fallback={
               <p className="flex-1 p-6 text-[13px] text-muted">
@@ -775,7 +791,9 @@ export default function App() {
               }}
             />
           </Suspense></EditorErrorBoundary>
+          </div>
         ) : activeNotebookId && notebooks.some(book => book.id === activeNotebookId) ? (
+          <div key={activeNotebookId} className="motion-view flex min-h-0 flex-1 flex-col">
           <Suspense fallback={<p className="grid flex-1 place-content-center text-sm text-muted">Abriendo cuaderno…</p>}>
             <NotebookCover
               notebook={notebooks.find(book => book.id === activeNotebookId)!}
@@ -792,6 +810,7 @@ export default function App() {
               }}
             />
           </Suspense>
+          </div>
         ) : (
           <div className="grid flex-1 place-content-center gap-3 p-6 text-center">
             <p className="text-sm text-muted">Crea un cuaderno para organizar tus páginas.</p>
