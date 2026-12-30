@@ -26,7 +26,10 @@ import {
   Trash,
   Xmark,
   Settings,
+  SunLight,
+  HalfMoon,
 } from "../shared/ui/icons";
+import { formatShortcut } from "../shared/lib/shortcuts";
 import { Button, iconButtonClass, MenuItems } from "../shared/ui/ui";
 import { createNote, type Note } from "../features/workspace/model/notes";
 import { cachedMarkdown } from "../features/workspace/export/note-markdown";
@@ -71,6 +74,7 @@ const SettingsDialog = lazy(() => import("../features/settings/components/Settin
 const TrashDialog = lazy(() => import("../features/workspace/components/TrashDialog"));
 const ChatPanel = lazy(() => import("../features/assistant/components/ChatPanel"));
 const IconPicker = lazy(() => import("../features/workspace/icons/IconPicker"));
+const CommandPalette = lazy(() => import("../features/workspace/components/CommandPalette"));
 
 export default function App() {
   const notebookRef = useRef<OfflineNotebook | null>(null);
@@ -131,6 +135,7 @@ export default function App() {
   const [mobileEditor, setMobileEditor] = useState(false);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const actionsRef = useRef<HTMLDetailsElement>(null);
@@ -255,14 +260,14 @@ export default function App() {
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
-      if (document.querySelector('[role="dialog"][aria-modal="true"], [data-app-content][inert]')) return;
       if (!(event.ctrlKey || event.metaKey)) return;
       if (event.key.toLowerCase() === "k") {
+        if (!commandPaletteOpen && document.querySelector('[role="dialog"][aria-modal="true"], [data-app-content][inert]')) return;
         event.preventDefault();
-        setMobileEditor(false);
-        setSidebarVisible(true);
-        requestAnimationFrame(() => searchRef.current?.focus());
+        setCommandPaletteOpen(open => !open);
+        return;
       }
+      if (document.querySelector('[role="dialog"][aria-modal="true"], [data-app-content][inert]')) return;
       if (event.altKey && event.key.toLowerCase() === "n") {
         event.preventDefault();
         addNote();
@@ -270,7 +275,7 @@ export default function App() {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [addNote]);
+  }, [addNote, commandPaletteOpen]);
 
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
@@ -465,13 +470,23 @@ export default function App() {
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
-            {query && (
+            {query ? (
               <button
                 className="flex size-5 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
                 aria-label="Limpiar búsqueda"
                 onClick={() => setQuery("")}
               >
                 <Xmark size={14} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCommandPaletteOpen(true)}
+                aria-label="Abrir paleta de comandos"
+                title={`Paleta de comandos (${formatShortcut("Mod+K")})`}
+                className="hidden shrink-0 cursor-pointer border border-line bg-surface px-1 py-0.5 text-[10px] text-muted hover:border-strong hover:text-ink min-[651px]:inline-block"
+              >
+                {formatShortcut("Mod+K")}
               </button>
             )}
           </div>
@@ -785,6 +800,88 @@ export default function App() {
         )}
       </main>
 
+      {commandPaletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            notes={notes}
+            notebooks={notebooks}
+            onClose={() => setCommandPaletteOpen(false)}
+            onSelectNote={note => {
+              setSelectedId(note.id);
+              setActiveNotebookId(note.notebookId);
+              setExplorerSelection({ kind: 'note', id: note.id });
+              setFavorites(false);
+              setQuery('');
+              setMobileEditor(true);
+            }}
+            onSelectNotebook={id => {
+              setSelectedId(null);
+              setActiveNotebookId(id);
+              setExplorerSelection({ kind: 'notebook', id });
+              setMobileEditor(false);
+            }}
+            actions={[
+              {
+                id: 'new-note',
+                label: 'Nueva página',
+                keywords: 'crear nota escribir',
+                shortcut: 'Mod+Alt+N',
+                icon: <Plus size={15} />,
+                run: () => addNote(),
+              },
+              {
+                id: 'new-notebook',
+                label: 'Nuevo cuaderno',
+                keywords: 'crear carpeta coleccion',
+                icon: <Book size={15} />,
+                run: () => openNotebookDialog(),
+              },
+              {
+                id: 'toggle-chat',
+                label: chatOpen ? 'Cerrar asistente de IA' : 'Abrir asistente de IA',
+                keywords: 'chat inteligencia artificial',
+                icon: <ChatBubble size={15} />,
+                run: () => setChatOpen(open => !open),
+              },
+              {
+                id: 'toggle-sidebar',
+                label: sidebarVisible ? 'Ocultar barra lateral' : 'Mostrar barra lateral',
+                keywords: 'panel navegacion',
+                icon: sidebarVisible ? <SidebarCollapse size={15} /> : <SidebarExpand size={15} />,
+                run: () => setSidebarVisible(visible => !visible),
+              },
+              {
+                id: 'toggle-theme',
+                label: theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
+                keywords: 'apariencia color modo',
+                icon: theme === 'dark' ? <SunLight size={15} /> : <HalfMoon size={15} />,
+                run: () => setWorkspace(previous => ({ ...previous, theme: theme === 'dark' ? 'light' : 'dark' })),
+              },
+              {
+                id: 'open-settings',
+                label: 'Abrir ajustes',
+                keywords: 'configuracion preferencias',
+                icon: <Settings size={15} />,
+                run: () => setSettingsOpen(true),
+              },
+              {
+                id: 'open-trash',
+                label: 'Abrir papelera',
+                keywords: 'eliminadas restaurar',
+                icon: <Trash size={15} />,
+                run: () => setTrashOpen(true),
+              },
+              {
+                id: 'export-backup',
+                label: 'Exportar copia de seguridad',
+                keywords: 'descargar json respaldo',
+                icon: <Download size={15} />,
+                run: () => downloadWorkspace(workspace),
+              },
+            ]}
+          />
+        </Suspense>
+      )}
       {chatOpen && (
         <Suspense fallback={null}>
           <ChatPanel
