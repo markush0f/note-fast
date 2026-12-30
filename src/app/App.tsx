@@ -765,9 +765,16 @@ export default function App() {
             <NotebookCover
               notebook={notebooks.find(book => book.id === activeNotebookId)!}
               notes={notes.filter(note => note.notebookId === activeNotebookId)}
+              allNotebooks={notebooks}
+              allNotes={notes}
               onChange={changes => setWorkspace(previous => ({ ...previous, notebooks: previous.notebooks.map(book => book.id === activeNotebookId ? { ...book, ...changes } : book) }))}
               onOpenNote={note => { setSelectedId(note.id); setActiveNotebookId(note.notebookId); setExplorerSelection({ kind: 'note', id: note.id }); setMobileEditor(true); }}
               onNewNote={() => addNote(activeNotebookId)}
+              onSelectNotebook={id => { setSelectedId(null); setActiveNotebookId(id); setExplorerSelection({ kind: 'notebook', id }); setMobileEditor(false); }}
+              onToggleFavorite={noteId => {
+                const target = notes.find(item => item.id === noteId);
+                if (target) updateNote(noteId, { favorite: !target.favorite });
+              }}
             />
           </Suspense>
         ) : (
