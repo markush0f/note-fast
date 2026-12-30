@@ -31,12 +31,40 @@ it('monta en StrictMode e inserta un bloque sin perder el documento', async () =
     expect(railButton('Tamaño de fuente').textContent).toBe('15');
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Insertar"]')!.click());
     const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
-    act(() => button('Gráfica').click());
+    await act(async () => button('Gráfica').click());
+    await vi.waitFor(() => expect(button('Aplicar')).toBeTruthy());
     expect(onChange).not.toHaveBeenCalled();
-    act(() => button('Aplicar').click());
+    await act(async () => button('Aplicar').click());
     expect(onChange).toHaveBeenCalled();
     expect(onChange.mock.calls.at(-1)![0]).toContain('data-ntbk-block="chart"');
     expect(onChange.mock.calls.at(-1)![0]).toContain('Texto conservado');
+  } finally {
+    await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals();
+  }
+});
+
+it('reutiliza la instancia de TipTap al cambiar de nota sin mezclar contenido', async () => {
+  (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  const host = document.createElement('div'); document.body.append(host);
+  const root = createRoot(host);
+  const noteA = { ...createNote(), id: 'note-a', title: 'A', content: '<p>Primera nota</p>' };
+  const noteB = { ...createNote(), id: 'note-b', title: 'B', content: '<p>Segunda nota</p>' };
+  const renderNote = (current: typeof noteA, onChange: (html: string) => void) => act(async () => root.render(createElement(NoteEditor, {
+    note: current, spacing: 'normal', onChange, onTitleChange: vi.fn(), toolbarPosition: 'top-right', onToolbarPositionChange: vi.fn(), notes: [noteA, noteB], onOpenNote: vi.fn(), checkBlockContent: () => null,
+  })));
+  try {
+    const onChangeA = vi.fn();
+    await renderNote(noteA, onChangeA);
+    const editorEl = host.querySelector('.tiptap');
+    expect(editorEl?.textContent).toContain('Primera nota');
+
+    const onChangeB = vi.fn();
+    await renderNote(noteB, onChangeB);
+    expect(host.querySelector('.tiptap')).toBe(editorEl);
+    expect(editorEl?.textContent).toContain('Segunda nota');
+    expect(onChangeA).not.toHaveBeenCalled();
+    expect(onChangeB).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals();
   }

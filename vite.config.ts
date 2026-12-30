@@ -24,9 +24,19 @@ export default defineConfig(({ mode }) => ({
     },
   }],
   clearScreen: false,
-  // The editor is lazy-loaded. Prebundle its text-style extension at startup
-  // so opening a note cannot invalidate the dependency cache mid-load.
-  optimizeDeps: { include: ["@tiptap/extension-text-style"] },
+  // Prebundle TipTap packages at dev startup so opening the first note never stalls.
+  optimizeDeps: {
+    include: [
+      "@tiptap/core",
+      "@tiptap/pm/state",
+      "@tiptap/react",
+      "@tiptap/starter-kit",
+      "@tiptap/extension-placeholder",
+      "@tiptap/extension-task-list",
+      "@tiptap/extension-task-item",
+      "@tiptap/extension-text-style",
+    ],
+  },
   server: {
     port: 1420,
     strictPort: true,

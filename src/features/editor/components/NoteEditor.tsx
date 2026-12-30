@@ -1,5 +1,5 @@
-import { useState, useRef, useEffect } from "react";
-import BlockDialog from '../blocks/BlockDialog';
+import { lazy, Suspense, useState, useRef, useEffect } from "react";
+import { EditorState } from "@tiptap/pm/state";
 import { AttachmentNode } from '../extensions/attachment-extension';
 import { FILE_ACCEPT, storeAttachment } from '../../../infrastructure/storage/attachments';
 import { ChartBlock, SpreadsheetBlock, BlockPaste, EDIT_BLOCK_EVENT, prepareBlockChange, type EditBlockDetail } from '../extensions/note-block-extension';
@@ -10,7 +10,10 @@ import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { TextStyle, FontSize, Color } from "@tiptap/extension-text-style";
-import { characterCount, wordCount, plainText, type Note } from "../../workspace/model/notes";
+import { characterCount, wordCount, type Note } from "../../workspace/model/notes";
+import { cachedPlainText } from '../../../infrastructure/storage/search-index';
+
+const BlockDialog = lazy(() => import('../blocks/BlockDialog'));
 import type { ToolbarPlacement } from "../toolbar/editor-layout";
 import { DEFAULT_EDITOR_SPACING, type EditorSpacing } from '../formatting/editor-spacing';
 import { NoteLink, type NoteLinkSuggestion } from "../extensions/note-link-extension";
@@ -66,11 +69,14 @@ export default function NoteEditor({
   const [suggestion, setSuggestion] = useState<NoteLinkSuggestion | null>(null);
   const [linkIndex, setLinkIndex] = useState(0);
   const openRef = useRef(onOpenNote);
+  const onChangeRef = useRef(onChange);
+  const loadedNoteIdRef = useRef(note.id);
   const suggestionRef = useRef(suggestion);
   const matchesRef = useRef<Note[]>([]);
   const indexRef = useRef(0);
   const insertRef = useRef<(target: Note) => void>(() => undefined);
   openRef.current = onOpenNote;
+  onChangeRef.current = onChange;
   suggestionRef.current = suggestion;
   indexRef.current = linkIndex;
   const editor = useEditor({
@@ -101,7 +107,7 @@ export default function NoteEditor({
       Color,
     ],
     content: note.content,
-    onUpdate: ({ editor }) => onChange(editor.getHTML()),
+    onUpdate: ({ editor }) => onChangeRef.current(editor.getHTML()),
     editorProps: {
       attributes: {
         class: editorClasses,
@@ -180,8 +186,26 @@ export default function NoteEditor({
     },
   });
   useEffect(() => {
-    if (editor && !editor.isDestroyed && editor.getHTML() !== note.content) editor.commands.setContent(note.content, { emitUpdate: false });
-  }, [editor, note.content]);
+    if (!editor || editor.isDestroyed) return;
+    if (loadedNoteIdRef.current !== note.id) {
+      loadedNoteIdRef.current = note.id;
+      setFileError('');
+      setDraft(null);
+      setSuggestion(null);
+      setLinkIndex(0);
+      editor.commands.setContent(note.content, { emitUpdate: false });
+      // Reset ProseMirror plugin state (including undo/redo history) for the newly opened note.
+      editor.view.updateState(EditorState.create({
+        doc: editor.state.doc,
+        plugins: editor.state.plugins,
+      }));
+      boundaryRef.current?.querySelector('[data-document-scroll]')?.scrollTo?.({ top: 0 });
+      return;
+    }
+    if (editor.getHTML() !== note.content) {
+      editor.commands.setContent(note.content, { emitUpdate: false });
+    }
+  }, [editor, note.id, note.content]);
   attachRef.current = (files) => {
     if (!editor || attaching) return;
     setAttaching(true); setFileError('');
@@ -243,8 +267,8 @@ export default function NoteEditor({
     editor,
     selector: ({ editor }) => editor && !editor.isDestroyed ? editor.getText() : null,
   });
-  const words = wordCount(text ?? plainText(note.content));
-  const characters = characterCount(text ?? plainText(note.content));
+  const words = wordCount(text ?? cachedPlainText(note));
+  const characters = characterCount(text ?? cachedPlainText(note));
 
   if (!editor) return null;
   return (
@@ -254,7 +278,7 @@ export default function NoteEditor({
     >
       <input ref={fileInput} type="file" multiple accept={FILE_ACCEPT} className="hidden" aria-label="Seleccionar imágenes o PDF" onChange={event => { attachRef.current([...(event.target.files ?? [])]); event.target.value = ''; }} />
       {(fileError || attaching) && <p className="px-6 py-2 text-sm text-muted" role={fileError ? 'alert' : 'status'}>{fileError || 'Guardando adjunto en este dispositivo…'}</p>}
-      {draft && <BlockDialog initial={draft.data} onApply={applyBlock} onClose={() => setDraft(null)} />}
+      {draft && <Suspense fallback={null}><BlockDialog initial={draft.data} onApply={applyBlock} onClose={() => setDraft(null)} /></Suspense>}
       <FloatingToolbar
         onInsertAttachment={() => fileInput.current?.click()}
         onInsertBlock={kind => setDraft({ kind, data: kind === 'chart' ? newChart() : newSpreadsheet() })}
