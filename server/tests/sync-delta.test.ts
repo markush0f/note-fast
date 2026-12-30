@@ -34,8 +34,8 @@ function createDeltaHarness() {
       }
       if (sql.includes('INSERT INTO user_note')) {
         notes.set(String(params[1]), {
-          id: params[1], notebook_id: params[2], title: params[3], content: params[4], favorite: params[5],
-          icon: params[6], created_at: params[7], updated_at: params[8], deleted_at: params[9], revision: params[10],
+          id: params[1], notebook_id: params[2], title: params[3], content: params[4], content_md: params[5],
+          favorite: params[6], icon: params[7], created_at: params[8], updated_at: params[9], deleted_at: params[10], revision: params[11],
         })
         return { rows: [] }
       }
@@ -91,7 +91,7 @@ describe('delta sync routes', () => {
       headers: { 'Content-Type': 'application/json', 'If-Match': '1' },
       body: JSON.stringify({
         notes: [{
-          id: 'n2', notebookId: 'b1', title: 'Segunda', content: '<p>Mundo</p>',
+          id: 'n2', notebookId: 'b1', title: 'Segunda', content: '<p>Mundo</p>', contentMd: 'Mundo',
           favorite: true, createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
         }],
       }),

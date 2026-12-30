@@ -5,12 +5,15 @@ import { CLOUD_IMPORT_KEY, hasImportedWorkspaceToCloud, loadWorkspace } from '..
 import { pruneNoteHistory, readNoteHistory, saveNoteVersion, type NoteVersion } from '../storage/note-history';
 import { syncAttachments } from '../storage/attachments';
 import { syncNoteFts } from '../storage/search-index';
+import { cachedMarkdown } from '../../features/workspace/export/note-markdown';
 import { migrateWorkspace, type Notebook, type Workspace } from '../../features/workspace/model/workspace';
 import { mergeWorkspaces, same } from '../../features/workspace/model/workspace-merge';
 import type { Note } from '../../features/workspace/model/notes';
 
+export type DeltaSyncNote = Note & { contentMd: string };
+
 export interface WorkspaceDelta {
-  notes?: Note[];
+  notes?: DeltaSyncNote[];
   notebooks?: Notebook[];
   deletedNoteIds?: string[];
   deletedNotebookIds?: string[];
@@ -24,10 +27,12 @@ export interface WorkspaceDelta {
 export function computeWorkspaceDelta(previous: Workspace | undefined, next: Workspace): WorkspaceDelta {
   const prevNotes = new Map((previous?.notes ?? []).map(n => [n.id, n]));
   const nextNoteIds = new Set(next.notes.map(n => n.id));
-  const changedNotes = next.notes.filter(note => {
-    const old = prevNotes.get(note.id);
-    return !old || !same(old, note);
-  });
+  const changedNotes: DeltaSyncNote[] = next.notes
+    .filter(note => {
+      const old = prevNotes.get(note.id);
+      return !old || !same(old, note);
+    })
+    .map(note => ({ ...note, contentMd: cachedMarkdown(note) }));
   const deletedNoteIds = (previous?.notes ?? []).filter(n => !nextNoteIds.has(n.id)).map(n => n.id);
 
   const prevBooks = new Map((previous?.notebooks ?? []).map(b => [b.id, b]));

@@ -115,6 +115,12 @@ pub fn run() {
                   );",
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 4,
+            description: "add_note_content_md",
+            sql: "ALTER TABLE notes ADD COLUMN content_md TEXT NOT NULL DEFAULT '';",
+            kind: MigrationKind::Up,
+        },
     ];
 
     let context = tauri::generate_context!();

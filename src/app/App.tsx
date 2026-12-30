@@ -29,7 +29,7 @@ import {
 } from "../shared/ui/icons";
 import { Button, iconButtonClass, MenuItems } from "../shared/ui/ui";
 import { createNote, type Note } from "../features/workspace/model/notes";
-import { cachedPlainText } from "../infrastructure/storage/search-index";
+import { cachedMarkdown } from "../features/workspace/export/note-markdown";
 import type { PageContext, PageProposal } from "../features/assistant/api/ai";
 import { checkBlockContentSize } from '../features/editor/blocks/note-blocks';
 import { printNote } from '../features/workspace/export/print-note';
@@ -784,7 +784,7 @@ export default function App() {
             key={user?.id ?? 'signed-out'}
             userId={user?.id ?? ''}
             chatgptVersion={chatgptVersion}
-            page={selected ? { id: selected.id, title: selected.title, content: cachedPlainText(selected).slice(0, 16000), sourceContent: selected.content } : undefined}
+            page={selected ? { id: selected.id, title: selected.title, content: cachedMarkdown(selected).slice(0, 16000), sourceContent: selected.content } : undefined}
             onApplyProposal={applyAssistantProposal}
             open={chatOpen}
             onClose={() => setChatOpen(false)}

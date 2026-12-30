@@ -29,6 +29,7 @@ export async function migrateNotebook(database: Pick<Pool, 'query'>) {
       notebook_id TEXT NOT NULL,
       title TEXT NOT NULL DEFAULT '',
       content TEXT NOT NULL DEFAULT '',
+      content_md TEXT NOT NULL DEFAULT '',
       favorite BOOLEAN NOT NULL DEFAULT FALSE,
       icon TEXT,
       created_at TIMESTAMPTZ NOT NULL,
@@ -37,6 +38,7 @@ export async function migrateNotebook(database: Pick<Pool, 'query'>) {
       revision INTEGER NOT NULL DEFAULT 1,
       PRIMARY KEY (user_id, id)
     );
+    ALTER TABLE user_note ADD COLUMN IF NOT EXISTS content_md TEXT NOT NULL DEFAULT '';
     CREATE INDEX IF NOT EXISTS idx_user_note_user_rev
       ON user_note (user_id, revision);
     CREATE INDEX IF NOT EXISTS idx_user_note_active_notebook

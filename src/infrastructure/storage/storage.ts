@@ -2,6 +2,7 @@ import { isTauri } from "@tauri-apps/api/core";
 import { get, set } from "idb-keyval";
 import { dbGet, sqliteDB } from "./offline-db";
 import { cachedPlainText } from "./search-index";
+import { cachedMarkdown } from "../../features/workspace/export/note-markdown";
 import { migrateWorkspace, type Notebook, type Workspace } from "../../features/workspace/model/workspace";
 import type { Note } from "../../features/workspace/model/notes";
 
@@ -43,14 +44,15 @@ async function persistNormalizedSqlite(workspace: Workspace) {
     if (!old || old.notebookId !== note.notebookId || old.title !== note.title || old.content !== note.content
       || old.favorite !== note.favorite || old.icon !== note.icon || old.updatedAt !== note.updatedAt || old.deletedAt !== note.deletedAt) {
       const text = cachedPlainText(note);
+      const md = cachedMarkdown(note);
       await db.execute(
-        `INSERT INTO notes (id, notebook_id, title, content, plain_text, favorite, icon, created_at, updated_at, deleted_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        `INSERT INTO notes (id, notebook_id, title, content, plain_text, content_md, favorite, icon, created_at, updated_at, deleted_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT(id) DO UPDATE SET
            notebook_id = excluded.notebook_id, title = excluded.title, content = excluded.content,
-           plain_text = excluded.plain_text, favorite = excluded.favorite, icon = excluded.icon,
-           updated_at = excluded.updated_at, deleted_at = excluded.deleted_at`,
-        [note.id, note.notebookId, note.title, note.content, text, note.favorite ? 1 : 0, note.icon ?? null, note.createdAt, note.updatedAt, note.deletedAt ?? null],
+           plain_text = excluded.plain_text, content_md = excluded.content_md, favorite = excluded.favorite,
+           icon = excluded.icon, updated_at = excluded.updated_at, deleted_at = excluded.deleted_at`,
+        [note.id, note.notebookId, note.title, note.content, text, md, note.favorite ? 1 : 0, note.icon ?? null, note.createdAt, note.updatedAt, note.deletedAt ?? null],
       );
       await db.execute('DELETE FROM notes_fts WHERE note_id = $1', [note.id]);
       if (!note.deletedAt) {

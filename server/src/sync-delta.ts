@@ -7,6 +7,7 @@ export interface DeltaNote {
   notebookId: string
   title: string
   content: string
+  contentMd?: string
   favorite: boolean
   icon?: string
   createdAt: string
@@ -46,6 +47,7 @@ function isValidNote(value: unknown): value is DeltaNote {
     && typeof value.notebookId === 'string' && value.notebookId.length > 0 && value.notebookId.length <= 128
     && typeof value.title === 'string'
     && typeof value.content === 'string'
+    && (value.contentMd === undefined || typeof value.contentMd === 'string')
     && typeof value.favorite === 'boolean'
     && typeof value.createdAt === 'string'
     && typeof value.updatedAt === 'string'
@@ -257,18 +259,19 @@ export function deltaSyncRoutes(
 
       for (const note of body.notes ?? []) {
         await client.query(
-          `INSERT INTO user_note (user_id, id, notebook_id, title, content, favorite, icon, created_at, updated_at, deleted_at, revision)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          `INSERT INTO user_note (user_id, id, notebook_id, title, content, content_md, favorite, icon, created_at, updated_at, deleted_at, revision)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
            ON CONFLICT (user_id, id) DO UPDATE SET
              notebook_id = EXCLUDED.notebook_id,
              title = EXCLUDED.title,
              content = EXCLUDED.content,
+             content_md = EXCLUDED.content_md,
              favorite = EXCLUDED.favorite,
              icon = EXCLUDED.icon,
              updated_at = EXCLUDED.updated_at,
              deleted_at = EXCLUDED.deleted_at,
              revision = EXCLUDED.revision`,
-          [user.id, note.id, note.notebookId, note.title, note.content, note.favorite, note.icon ?? null, note.createdAt, note.updatedAt, note.deletedAt ?? null, nextRev],
+          [user.id, note.id, note.notebookId, note.title, note.content, note.contentMd ?? '', note.favorite, note.icon ?? null, note.createdAt, note.updatedAt, note.deletedAt ?? null, nextRev],
         )
       }
 
