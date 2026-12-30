@@ -80,7 +80,7 @@ export default function NoteEditor({
   suggestionRef.current = suggestion;
   indexRef.current = linkIndex;
   const editor = useEditor({
-    immediatelyRender: false,
+    immediatelyRender: true,
     extensions: [
       StarterKit.configure({
         link: {
@@ -291,7 +291,7 @@ export default function NoteEditor({
         className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]"
         data-document-scroll
       >
-        <article className="mx-auto w-full max-w-190 px-4 pt-5 pb-12 min-[651px]:px-8 min-[651px]:pt-20 min-[651px]:pb-24 min-[901px]:px-12 min-[901px]:pb-28">
+        <article className="mx-auto w-full max-w-5xl px-4 pt-5 pb-12 min-[651px]:px-10 min-[651px]:pt-10 min-[651px]:pb-24 min-[901px]:pl-14 min-[901px]:pr-20 min-[901px]:pb-28">
           <input
             className="block w-full bg-transparent p-0 text-[28px] leading-snug font-semibold tracking-tight outline-none placeholder:text-faint min-[651px]:text-3xl"
             aria-label="Título de la nota"

@@ -64,10 +64,9 @@ import type { ItemTarget } from "../features/workspace/icons/item-icons";
 import { DEFAULT_TOOLBAR_POSITION } from "../features/editor/toolbar/editor-layout";
 import UpdateLayout from './UpdateLayout';
 import { DEFAULT_EDITOR_SPACING } from '../features/editor/formatting/editor-spacing';
+import NoteEditor from "../features/editor/components/NoteEditor";
+import NotebookCover from '../features/workspace/components/NotebookCover';
 
-const loadNoteEditor = () => import("../features/editor/components/NoteEditor");
-const NoteEditor = lazy(loadNoteEditor);
-const NotebookCover = lazy(() => import('../features/workspace/components/NotebookCover'));
 const NoteHistoryDialog = lazy(() => import('../features/workspace/components/NoteHistoryDialog'));
 const SettingsDialog = lazy(() => import("../features/settings/components/SettingsDialog"));
 const TrashDialog = lazy(() => import("../features/workspace/components/TrashDialog"));
@@ -93,17 +92,6 @@ export default function App() {
   const [chatGPTResult] = useState(() => new URLSearchParams(location.search).get('chatgpt'));
   const [settingsOpen, setSettingsOpen] = useState(Boolean(chatGPTResult));
   const [chatgptVersion, setChatgptVersion] = useState(0);
-  useEffect(() => {
-    // Preload the TipTap editor bundle during idle time so opening or creating a page is instant.
-    const preload = () => { void loadNoteEditor(); };
-    if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(preload, { timeout: 600 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = setTimeout(preload, 80);
-    return () => clearTimeout(timer);
-  }, []);
-
   useEffect(() => {
     if (!chatGPTResult) return;
     const url = new URL(location.href);
@@ -798,13 +786,7 @@ export default function App() {
         </header>
         {selected ? (
           <div className="motion-view flex min-h-0 flex-1 flex-col">
-          <EditorErrorBoundary><Suspense
-            fallback={
-              <p className="flex-1 p-6 text-[13px] text-muted">
-                Cargando editor…
-              </p>
-            }
-          >
+          <EditorErrorBoundary>
             <NoteEditor
               note={selected}
               spacing={editorSpacing}
@@ -829,11 +811,10 @@ export default function App() {
                 setMobileEditor(true);
               }}
             />
-          </Suspense></EditorErrorBoundary>
+          </EditorErrorBoundary>
           </div>
         ) : activeNotebookId && notebooks.some(book => book.id === activeNotebookId) ? (
           <div key={activeNotebookId} className="motion-view flex min-h-0 flex-1 flex-col">
-          <Suspense fallback={<p className="grid flex-1 place-content-center text-sm text-muted">Abriendo cuaderno…</p>}>
             <NotebookCover
               notebook={notebooks.find(book => book.id === activeNotebookId)!}
               notes={notes.filter(note => note.notebookId === activeNotebookId)}
@@ -848,7 +829,6 @@ export default function App() {
                 if (target) updateNote(noteId, { favorite: !target.favorite });
               }}
             />
-          </Suspense>
           </div>
         ) : (
           <div className="grid flex-1 place-content-center gap-3 p-6 text-center">

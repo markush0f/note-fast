@@ -275,7 +275,7 @@ export default function NotebookCover({
 
   return (
     <main className="min-h-0 flex-1 overflow-y-auto bg-surface" aria-label={`Portada del cuaderno ${notebook.name}`}>
-      <div className="mx-auto max-w-6xl px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
+      <div className="mx-auto w-full max-w-[1440px] px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
         {/* Flush editorial header — no floating hero box or decorative blur */}
         <header className="border-b border-line pb-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
@@ -370,7 +370,7 @@ export default function NotebookCover({
         </header>
 
         {/* Main Asymmetric Command Layout */}
-        <div className={`mt-7 grid gap-8 ${hasRightRail ? 'lg:grid-cols-[minmax(0,1fr)_280px] xl:grid-cols-[minmax(0,1fr)_304px]' : ''}`}>
+        <div className={`mt-7 grid gap-8 ${hasRightRail ? 'lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]' : ''}`}>
           {/* Left column: Active Continue Working Feed + Dense Page Index */}
           <div className="min-w-0 space-y-9">
             {lead && (
