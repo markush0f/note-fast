@@ -58,6 +58,7 @@ services:
       ANTHROPIC_MODELS: ${ANTHROPIC_MODELS:-}
       GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
       GEMINI_MODELS: ${GEMINI_MODELS:-}
+      FILE_STORAGE_DIR: /var/lib/ntbk-files
     extra_hosts:
       - "host.docker.internal:host-gateway"
     entrypoint: ["bun", "server/docker/watch.ts"]
@@ -66,6 +67,7 @@ services:
       - "127.0.0.1:3000:3000"
     volumes:
       - ntbk-auth:/var/lib/ntbk:ro
+      - ntbk-files:/var/lib/ntbk-files
       - ./server/src:/app/server/src:ro
       - ./server/docker:/app/server/docker:ro
     depends_on:
@@ -113,3 +115,4 @@ services:
 volumes:
   ntbk-postgres:
   ntbk-auth:
+  ntbk-files:
