@@ -8,7 +8,13 @@ interface StoredFileRecord { blob: Blob; uploaded: boolean; }
 let sqliteConnection: Promise<import('@tauri-apps/plugin-sql').default> | undefined;
 export function sqliteDB() {
   return (sqliteConnection ??= import('@tauri-apps/plugin-sql')
-    .then(({ default: Database }) => Database.load('sqlite:ntbk.db'))
+    .then(async ({ default: Database }) => {
+      const db = await Database.load('sqlite:ntbk.db');
+      await db.execute('PRAGMA journal_mode = WAL');
+      await db.execute('PRAGMA synchronous = NORMAL');
+      await db.execute('PRAGMA busy_timeout = 5000');
+      return db;
+    })
     .catch((error: unknown) => { sqliteConnection = undefined; throw error; }));
 }
 

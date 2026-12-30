@@ -18,9 +18,25 @@ async function persistNormalizedSqlite(workspace: Workspace) {
 
   const prevBooks = new Map((prev?.notebooks ?? []).map(b => [b.id, b]));
   const nextBookIds = new Set(workspace.notebooks.map(b => b.id));
-  for (const book of workspace.notebooks) {
+  const changedBooks = workspace.notebooks.filter(book => {
     const old = prevBooks.get(book.id);
-    if (!old || old.name !== book.name || old.description !== book.description || old.icon !== book.icon || old.deletedAt !== book.deletedAt) {
+    return !old || old.name !== book.name || old.description !== book.description || old.icon !== book.icon || old.deletedAt !== book.deletedAt;
+  });
+  const removedBookIds = prev ? prev.notebooks.filter(old => !nextBookIds.has(old.id)).map(old => old.id) : [];
+
+  const prevNotes = new Map((prev?.notes ?? []).map(n => [n.id, n]));
+  const nextNoteIds = new Set(workspace.notes.map(n => n.id));
+  const changedNotes = workspace.notes.filter(note => {
+    const old = prevNotes.get(note.id);
+    return !old || old.notebookId !== note.notebookId || old.title !== note.title || old.content !== note.content
+      || old.favorite !== note.favorite || old.icon !== note.icon || old.updatedAt !== note.updatedAt || old.deletedAt !== note.deletedAt;
+  });
+  const removedNoteIds = prev ? prev.notes.filter(old => !nextNoteIds.has(old.id)).map(old => old.id) : [];
+
+  // Wrap all changed entity writes in a single SQLite transaction so bulk saves perform one fsync.
+  await db.execute('BEGIN IMMEDIATE');
+  try {
+    for (const book of changedBooks) {
       await db.execute(
         `INSERT INTO notebooks (id, name, description, icon, deleted_at)
          VALUES ($1, $2, $3, $4, $5)
@@ -28,21 +44,11 @@ async function persistNormalizedSqlite(workspace: Workspace) {
         [book.id, book.name, book.description, book.icon ?? null, book.deletedAt ?? null],
       );
     }
-  }
-  if (prev) {
-    for (const old of prev.notebooks) {
-      if (!nextBookIds.has(old.id)) {
-        await db.execute('DELETE FROM notebooks WHERE id = $1', [old.id]);
-      }
+    for (const id of removedBookIds) {
+      await db.execute('DELETE FROM notebooks WHERE id = $1', [id]);
     }
-  }
 
-  const prevNotes = new Map((prev?.notes ?? []).map(n => [n.id, n]));
-  const nextNoteIds = new Set(workspace.notes.map(n => n.id));
-  for (const note of workspace.notes) {
-    const old = prevNotes.get(note.id);
-    if (!old || old.notebookId !== note.notebookId || old.title !== note.title || old.content !== note.content
-      || old.favorite !== note.favorite || old.icon !== note.icon || old.updatedAt !== note.updatedAt || old.deletedAt !== note.deletedAt) {
+    for (const note of changedNotes) {
       const text = cachedPlainText(note);
       const md = cachedMarkdown(note);
       await db.execute(
@@ -59,27 +65,27 @@ async function persistNormalizedSqlite(workspace: Workspace) {
         await db.execute('INSERT INTO notes_fts (note_id, title, plain_text) VALUES ($1, $2, $3)', [note.id, note.title, text]);
       }
     }
-  }
-  if (prev) {
-    for (const old of prev.notes) {
-      if (!nextNoteIds.has(old.id)) {
-        await db.execute('DELETE FROM notes WHERE id = $1', [old.id]);
-        await db.execute('DELETE FROM notes_fts WHERE note_id = $1', [old.id]);
-      }
+    for (const id of removedNoteIds) {
+      await db.execute('DELETE FROM notes WHERE id = $1', [id]);
+      await db.execute('DELETE FROM notes_fts WHERE note_id = $1', [id]);
     }
-  }
 
-  const meta = JSON.stringify({
-    version: workspace.version,
-    theme: workspace.theme,
-    editorSpacing: workspace.editorSpacing,
-    toolbarPosition: workspace.toolbarPosition,
-  });
-  await db.execute(
-    "INSERT INTO workspace_meta (key, value) VALUES ('settings', $1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-    [meta],
-  );
-  lastSavedSnapshot = workspace;
+    const meta = JSON.stringify({
+      version: workspace.version,
+      theme: workspace.theme,
+      editorSpacing: workspace.editorSpacing,
+      toolbarPosition: workspace.toolbarPosition,
+    });
+    await db.execute(
+      "INSERT INTO workspace_meta (key, value) VALUES ('settings', $1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [meta],
+    );
+    await db.execute('COMMIT');
+    lastSavedSnapshot = workspace;
+  } catch (error) {
+    await db.execute('ROLLBACK').catch(() => {});
+    throw error;
+  }
 }
 
 async function loadNormalizedSqlite(): Promise<unknown> {
