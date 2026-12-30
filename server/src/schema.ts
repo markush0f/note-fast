@@ -66,6 +66,8 @@ export async function migrateNotebook(database: Pick<Pool, 'query'>) {
     ALTER TABLE user_file ALTER COLUMN content DROP NOT NULL;
     CREATE INDEX IF NOT EXISTS idx_user_file_unreferenced
       ON user_file (user_id, unreferenced_since) WHERE unreferenced_since IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_user_file_user_lower_id
+      ON user_file (user_id, lower(id));
 
     CREATE TABLE IF NOT EXISTS user_chatgpt (
       user_id TEXT PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE,

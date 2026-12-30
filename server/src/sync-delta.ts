@@ -87,26 +87,84 @@ export function isValidDeltaPayload(value: unknown): value is DeltaPushPayload {
   return true
 }
 
+async function batchUpsertNotebooks(
+  client: PoolClient,
+  userId: string,
+  notebooks: DeltaNotebook[],
+  revision: number,
+  updateOnConflict: boolean,
+) {
+  if (!notebooks.length) return
+  const ids = notebooks.map(b => b.id)
+  const names = notebooks.map(b => b.name)
+  const descriptions = notebooks.map(b => b.description)
+  const icons = notebooks.map(b => b.icon ?? null)
+  const deletedAts = notebooks.map(b => b.deletedAt ?? null)
+  const conflictClause = updateOnConflict
+    ? `DO UPDATE SET
+         name = EXCLUDED.name,
+         description = EXCLUDED.description,
+         icon = EXCLUDED.icon,
+         deleted_at = EXCLUDED.deleted_at,
+         revision = EXCLUDED.revision,
+         updated_at = NOW()`
+    : 'DO NOTHING'
+  await client.query(
+    `INSERT INTO user_notebook (user_id, id, name, description, icon, deleted_at, revision, updated_at)
+     SELECT $1, id, name, description, icon, deleted_at, $7, NOW()
+     FROM UNNEST($2::text[], $3::text[], $4::text[], $5::text[], $6::timestamptz[])
+       AS t(id, name, description, icon, deleted_at)
+     ON CONFLICT (user_id, id) ${conflictClause}`,
+    [userId, ids, names, descriptions, icons, deletedAts, revision],
+  )
+}
+
+async function batchUpsertNotes(
+  client: PoolClient,
+  userId: string,
+  notes: DeltaNote[],
+  revision: number,
+  updateOnConflict: boolean,
+) {
+  if (!notes.length) return
+  const ids = notes.map(n => n.id)
+  const notebookIds = notes.map(n => n.notebookId)
+  const titles = notes.map(n => n.title)
+  const contents = notes.map(n => n.content)
+  const contentMds = notes.map(n => n.contentMd ?? '')
+  const favorites = notes.map(n => n.favorite)
+  const icons = notes.map(n => n.icon ?? null)
+  const createdAts = notes.map(n => n.createdAt)
+  const updatedAts = notes.map(n => n.updatedAt)
+  const deletedAts = notes.map(n => n.deletedAt ?? null)
+  const conflictClause = updateOnConflict
+    ? `DO UPDATE SET
+         notebook_id = EXCLUDED.notebook_id,
+         title = EXCLUDED.title,
+         content = EXCLUDED.content,
+         content_md = EXCLUDED.content_md,
+         favorite = EXCLUDED.favorite,
+         icon = EXCLUDED.icon,
+         updated_at = EXCLUDED.updated_at,
+         deleted_at = EXCLUDED.deleted_at,
+         revision = EXCLUDED.revision`
+    : 'DO NOTHING'
+  await client.query(
+    `INSERT INTO user_note (user_id, id, notebook_id, title, content, content_md, favorite, icon, created_at, updated_at, deleted_at, revision)
+     SELECT $1, id, notebook_id, title, content, content_md, favorite, icon, created_at, updated_at, deleted_at, $12
+     FROM UNNEST($2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::boolean[], $8::text[], $9::timestamptz[], $10::timestamptz[], $11::timestamptz[])
+       AS t(id, notebook_id, title, content, content_md, favorite, icon, created_at, updated_at, deleted_at)
+     ON CONFLICT (user_id, id) ${conflictClause}`,
+    [userId, ids, notebookIds, titles, contents, contentMds, favorites, icons, createdAts, updatedAts, deletedAts, revision],
+  )
+}
+
 async function hydrateFromLegacyWorkspace(client: PoolClient, userId: string, revision: number, payload: unknown) {
   if (!isRecord(payload) || Number(payload.version) !== 4) return
   const notebooks = Array.isArray(payload.notebooks) ? payload.notebooks.filter(isValidNotebook) : []
   const notes = Array.isArray(payload.notes) ? payload.notes.filter(isValidNote) : []
-  for (const book of notebooks) {
-    await client.query(
-      `INSERT INTO user_notebook (user_id, id, name, description, icon, deleted_at, revision, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-       ON CONFLICT (user_id, id) DO NOTHING`,
-      [userId, book.id, book.name, book.description, book.icon ?? null, book.deletedAt ?? null, revision || 1],
-    )
-  }
-  for (const note of notes) {
-    await client.query(
-      `INSERT INTO user_note (user_id, id, notebook_id, title, content, favorite, icon, created_at, updated_at, deleted_at, revision)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-       ON CONFLICT (user_id, id) DO NOTHING`,
-      [userId, note.id, note.notebookId, note.title, note.content, note.favorite, note.icon ?? null, note.createdAt, note.updatedAt, note.deletedAt ?? null, revision || 1],
-    )
-  }
+  await batchUpsertNotebooks(client, userId, notebooks, revision || 1, false)
+  await batchUpsertNotes(client, userId, notes, revision || 1, false)
   await client.query(
     `INSERT INTO user_settings (user_id, theme, editor_spacing, toolbar_position, revision, updated_at)
      VALUES ($1, $2, $3, $4, $5, NOW())
@@ -242,38 +300,8 @@ export function deltaSyncRoutes(
       }
       const nextRev = currentRev + 1
 
-      for (const book of body.notebooks ?? []) {
-        await client.query(
-          `INSERT INTO user_notebook (user_id, id, name, description, icon, deleted_at, revision, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
-           ON CONFLICT (user_id, id) DO UPDATE SET
-             name = EXCLUDED.name,
-             description = EXCLUDED.description,
-             icon = EXCLUDED.icon,
-             deleted_at = EXCLUDED.deleted_at,
-             revision = EXCLUDED.revision,
-             updated_at = NOW()`,
-          [user.id, book.id, book.name, book.description, book.icon ?? null, book.deletedAt ?? null, nextRev],
-        )
-      }
-
-      for (const note of body.notes ?? []) {
-        await client.query(
-          `INSERT INTO user_note (user_id, id, notebook_id, title, content, content_md, favorite, icon, created_at, updated_at, deleted_at, revision)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
-           ON CONFLICT (user_id, id) DO UPDATE SET
-             notebook_id = EXCLUDED.notebook_id,
-             title = EXCLUDED.title,
-             content = EXCLUDED.content,
-             content_md = EXCLUDED.content_md,
-             favorite = EXCLUDED.favorite,
-             icon = EXCLUDED.icon,
-             updated_at = EXCLUDED.updated_at,
-             deleted_at = EXCLUDED.deleted_at,
-             revision = EXCLUDED.revision`,
-          [user.id, note.id, note.notebookId, note.title, note.content, note.contentMd ?? '', note.favorite, note.icon ?? null, note.createdAt, note.updatedAt, note.deletedAt ?? null, nextRev],
-        )
-      }
+      await batchUpsertNotebooks(client, user.id, body.notebooks ?? [], nextRev, true)
+      await batchUpsertNotes(client, user.id, body.notes ?? [], nextRev, true)
 
       if (body.deletedNoteIds?.length) {
         await client.query(

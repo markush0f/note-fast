@@ -27,16 +27,37 @@ function createDeltaHarness() {
         return { rows: [] }
       }
       if (sql.includes('INSERT INTO user_notebook')) {
-        notebooks.set(String(params[1]), {
-          id: params[1], name: params[2], description: params[3], icon: params[4], deleted_at: params[5], revision: params[6],
-        })
+        const ids = params[1] as string[]
+        const names = params[2] as string[]
+        const descriptions = params[3] as string[]
+        const icons = params[4] as (string | null)[]
+        const deletedAts = params[5] as (string | null)[]
+        const rev = params[6]
+        for (let i = 0; i < ids.length; i++) {
+          notebooks.set(ids[i], {
+            id: ids[i], name: names[i], description: descriptions[i], icon: icons[i], deleted_at: deletedAts[i], revision: rev,
+          })
+        }
         return { rows: [] }
       }
       if (sql.includes('INSERT INTO user_note')) {
-        notes.set(String(params[1]), {
-          id: params[1], notebook_id: params[2], title: params[3], content: params[4], content_md: params[5],
-          favorite: params[6], icon: params[7], created_at: params[8], updated_at: params[9], deleted_at: params[10], revision: params[11],
-        })
+        const ids = params[1] as string[]
+        const notebookIds = params[2] as string[]
+        const titles = params[3] as string[]
+        const contents = params[4] as string[]
+        const contentMds = params[5] as string[]
+        const favorites = params[6] as boolean[]
+        const icons = params[7] as (string | null)[]
+        const createdAts = params[8] as string[]
+        const updatedAts = params[9] as string[]
+        const deletedAts = params[10] as (string | null)[]
+        const rev = params[11]
+        for (let i = 0; i < ids.length; i++) {
+          notes.set(ids[i], {
+            id: ids[i], notebook_id: notebookIds[i], title: titles[i], content: contents[i], content_md: contentMds[i],
+            favorite: favorites[i], icon: icons[i], created_at: createdAts[i], updated_at: updatedAts[i], deleted_at: deletedAts[i], revision: rev,
+          })
+        }
         return { rows: [] }
       }
       if (sql.includes('DELETE FROM user_note')) {
@@ -70,8 +91,8 @@ describe('delta sync routes', () => {
     expect(isValidDeltaPayload(null)).toBe(false)
   })
 
-  it('pushes only changed notes/notebooks and returns incremental deltas by revision', async () => {
-    const { app } = createDeltaHarness()
+  it('pushes only changed notes/notebooks in a single UNNEST batch and returns incremental deltas by revision', async () => {
+    const { app, client } = createDeltaHarness()
     const push1 = await app.request('/api/sync/delta', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'If-Match': '0' },
@@ -86,28 +107,37 @@ describe('delta sync routes', () => {
     expect(push1.status).toBe(200)
     expect(await push1.json()).toEqual({ revision: 1 })
 
+    const noteInsertCallsBefore = client.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO user_note')).length
     const push2 = await app.request('/api/sync/delta', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'If-Match': '1' },
       body: JSON.stringify({
-        notes: [{
-          id: 'n2', notebookId: 'b1', title: 'Segunda', content: '<p>Mundo</p>', contentMd: 'Mundo',
-          favorite: true, createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
-        }],
+        notes: [
+          {
+            id: 'n2', notebookId: 'b1', title: 'Segunda', content: '<p>Mundo</p>', contentMd: 'Mundo',
+            favorite: true, createdAt: '2026-01-02T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',
+          },
+          {
+            id: 'n3', notebookId: 'b1', title: 'Tercera', content: '<p>Batch</p>', contentMd: 'Batch',
+            favorite: false, createdAt: '2026-01-03T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z',
+          },
+        ],
       }),
     })
     expect(push2.status).toBe(200)
     expect(await push2.json()).toEqual({ revision: 2 })
+    // 2 notes upserted in 1 single UNNEST statement instead of N round-trips
+    const noteInsertCallsAfter = client.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO user_note')).length
+    expect(noteInsertCallsAfter - noteInsertCallsBefore).toBe(1)
 
-    // Fetching since=1 only returns n2, not n1 or b1
+    // Fetching since=1 only returns n2 and n3, not n1 or b1
     const delta = await app.request('/api/sync/delta?since=1')
     expect(delta.status).toBe(200)
     const body = await delta.json()
     expect(body.revision).toBe(2)
     expect(body.full).toBe(false)
     expect(body.notebooks).toEqual([])
-    expect(body.notes).toHaveLength(1)
-    expect(body.notes[0].id).toBe('n2')
+    expect(body.notes.map((n: { id: string }) => n.id)).toEqual(['n2', 'n3'])
   })
 
   it('rejects stale If-Match revisions with 409 conflict', async () => {

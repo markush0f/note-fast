@@ -29,7 +29,10 @@ export function fileRoutes(
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [user.id])
       // Lock the saved workspace so cleanup cannot race a note update. Trash is part of the payload.
       const workspace = await client.query<{ payload: string }>('SELECT payload::text AS payload FROM user_workspace WHERE user_id = $1 FOR UPDATE', [user.id])
-      const normalizedNotes = await client.query<{ content: string }>('SELECT content FROM user_note WHERE user_id = $1', [user.id])
+      const normalizedNotes = await client.query<{ content: string }>(
+        "SELECT content FROM user_note WHERE user_id = $1 AND content LIKE '%data-attachment-id%'",
+        [user.id],
+      )
       const combined = [workspace.rows[0]?.payload ?? '', ...normalizedNotes.rows.map(row => row.content)].join('\n')
       let available: string[] = []
       if (combined.trim()) {
@@ -56,9 +59,10 @@ export function fileRoutes(
   app.get('/api/files/:id', async c => {
     const user = await userFor(c.req.raw)
     if (!user) return c.json({ error: 'unauthorized' }, 401)
+    const id = c.req.param('id').toLowerCase()
     const result = await database.query<{ content: Buffer | null; media_type: string; storage_key: string | null }>(
-      'SELECT content, media_type, storage_key FROM user_file WHERE user_id = $1 AND id = $2',
-      [user.id, c.req.param('id')],
+      'SELECT content, media_type, storage_key FROM user_file WHERE user_id = $1 AND lower(id) = $2',
+      [user.id, id],
     )
     const file = result.rows[0]
     if (!file) return c.json({ error: 'not_found' }, 404)
@@ -77,8 +81,8 @@ export function fileRoutes(
   app.put('/api/files/:id', async c => {
     const user = await userFor(c.req.raw)
     if (!user) return c.json({ error: 'unauthorized' }, 401)
-    const id = c.req.param('id')
-    if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(id)) return c.json({ error: 'invalid_id' }, 400)
+    const id = c.req.param('id').toLowerCase()
+    if (!/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/.test(id)) return c.json({ error: 'invalid_id' }, 400)
     const type = c.req.header('Content-Type') ?? ''
     const data = new Uint8Array(await c.req.arrayBuffer())
     if (!data.length || !validFile(type, data)) return c.json({ error: 'invalid_file' }, 400)
@@ -88,9 +92,9 @@ export function fileRoutes(
       await client.query('BEGIN')
       // Serialize uploads for each account; quota is checked after acquiring the lock.
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [user.id])
-      const existing = await client.query('SELECT id FROM user_file WHERE user_id = $1 AND id = $2', [user.id, id])
+      const existing = await client.query('SELECT id FROM user_file WHERE user_id = $1 AND lower(id) = $2', [user.id, id])
       if (existing.rows.length) {
-        await client.query('UPDATE user_file SET unreferenced_since = NULL WHERE user_id = $1 AND id = $2 AND unreferenced_since IS NOT NULL', [user.id, id])
+        await client.query('UPDATE user_file SET unreferenced_since = NULL WHERE user_id = $1 AND lower(id) = $2 AND unreferenced_since IS NOT NULL', [user.id, id])
         await client.query('COMMIT'); return c.json({ ok: true })
       }
       const usage = await client.query<{ bytes: string }>(
