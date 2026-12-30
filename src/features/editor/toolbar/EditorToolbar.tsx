@@ -27,8 +27,6 @@ import {
   Undo,
   Redo,
   MoreHoriz,
-  Position,
-  Check,
   type IconComponent,
 } from "../../../shared/ui/icons";
 import { Button } from "../../../shared/ui/ui";
@@ -38,16 +36,14 @@ import ToolbarPopover from "./ToolbarPopover";
 import { formatShortcut } from "../../../shared/lib/shortcuts";
 import { isTextColor, parseLink, TEXT_COLORS } from "../formatting/text-format";
 import {
-  TOOLBAR_POSITIONS,
   getToolbarPlacementCorner,
-  type ToolbarPosition,
   type ToolbarPlacement,
 } from "./editor-layout";
 
 interface Props {
   editor: Editor;
   placement: ToolbarPlacement;
-  onPlacementChange: (placement: ToolbarPlacement) => void;
+  onPlacementChange?: (placement: ToolbarPlacement) => void;
   onInsertBlock?: (kind: 'chart' | 'spreadsheet') => void;
   onInsertAttachment?: () => void;
   dragHandle: ReactNode;
@@ -55,22 +51,14 @@ interface Props {
   mobile: boolean;
 }
 
-const cornerPreview: Record<ToolbarPosition, string> = {
-  "top-left": "top-0.5 left-0.5",
-  "top-right": "top-0.5 right-0.5",
-  "bottom-left": "bottom-0.5 left-0.5",
-  "bottom-right": "bottom-0.5 right-0.5",
-};
-
 const railButton =
   "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-transparent text-muted hover:bg-hover hover:text-ink aria-pressed:bg-primary aria-pressed:text-on-primary focus-visible:outline-2 focus-visible:outline-strong disabled:cursor-default disabled:opacity-30";
 
-type Menu = "size" | "more" | "position" | "link" | "color" | "insert";
+type Menu = "size" | "more" | "link" | "color" | "insert";
 
 export default function EditorToolbar({
   editor,
   placement,
-  onPlacementChange,
   dragHandle,
   onInsertBlock,
   onInsertAttachment,
@@ -83,7 +71,6 @@ export default function EditorToolbar({
   const insertRef = useRef<HTMLButtonElement>(null);
   const linkRef = useRef<HTMLButtonElement>(null);
   const colorRef = useRef<HTMLButtonElement>(null);
-  const positionRef = useRef<HTMLButtonElement>(null);
   const position = getToolbarPlacementCorner(placement);
   const align = position.endsWith("right") ? "left" : "right";
   const state = useEditorState({
@@ -136,7 +123,6 @@ export default function EditorToolbar({
       if (current === "insert") insertRef.current?.focus();
       if (current === "link") linkRef.current?.focus();
       if (current === "color") colorRef.current?.focus();
-      if (current === "position") positionRef.current?.focus();
     };
     document.addEventListener("pointerdown", closeOutside);
     document.addEventListener("keydown", onKey);
@@ -146,21 +132,20 @@ export default function EditorToolbar({
     };
   }, [menu]);
 
-  const tools: {
+  type ToolItem = {
     label: string;
     shortcut?: string;
     icon: IconComponent;
     active?: boolean;
     disabled?: boolean;
-    primary?: boolean;
     action: () => void;
-  }[] = [
+  };
+  const inlineTools: ToolItem[] = [
     {
       label: "Negrita",
       shortcut: "Mod+B",
       icon: Bold,
       active: state.bold,
-      primary: true,
       action: () => editor.chain().focus().toggleBold().run(),
     },
     {
@@ -168,7 +153,6 @@ export default function EditorToolbar({
       shortcut: "Mod+I",
       icon: Italic,
       active: state.italic,
-      primary: true,
       action: () => editor.chain().focus().toggleItalic().run(),
     },
     {
@@ -185,12 +169,13 @@ export default function EditorToolbar({
       active: state.strike,
       action: () => editor.chain().focus().toggleStrike().run(),
     },
+  ];
+  const blockTools: ToolItem[] = [
     {
       label: "Encabezado",
       shortcut: "Mod+Alt+2",
       icon: TextSize,
       active: state.heading,
-      primary: true,
       action: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
     },
     {
@@ -198,7 +183,6 @@ export default function EditorToolbar({
       shortcut: "Mod+Shift+8",
       icon: List,
       active: state.bullet,
-      primary: true,
       action: () => editor.chain().focus().toggleBulletList().run(),
     },
     {
@@ -229,6 +213,8 @@ export default function EditorToolbar({
       active: state.code,
       action: () => editor.chain().focus().toggleCodeBlock().run(),
     },
+  ];
+  const historyTools: ToolItem[] = [
     {
       label: "Deshacer",
       shortcut: "Mod+Z",
@@ -244,8 +230,22 @@ export default function EditorToolbar({
       action: () => editor.chain().focus().redo().run(),
     },
   ];
-  const primary = tools.filter((tool) => tool.primary);
-  const secondary = tools.filter((tool) => !tool.primary);
+
+  const primaryTools: ToolItem[] = [
+    inlineTools[0], // Negrita
+    inlineTools[1], // Cursiva
+    blockTools[0],  // Encabezado
+    blockTools[1],  // Lista con viñetas
+  ];
+  const secondaryTools: ToolItem[] = [
+    inlineTools[2], // Subrayado
+    inlineTools[3], // Tachado
+    blockTools[2],  // Lista numerada
+    blockTools[3],  // Lista de tareas
+    blockTools[4],  // Cita
+    blockTools[5],  // Bloque de código
+    ...historyTools,
+  ];
 
   return (
     <div
@@ -274,7 +274,7 @@ export default function EditorToolbar({
         open={menu === "size"}
         onOpenChange={(open) => setMenu(open ? "size" : null)}
       />
-      {primary.map(({ label, shortcut, icon: Icon, active, disabled, action }) => (
+      {primaryTools.map(({ label, shortcut, icon: Icon, active, disabled, action }) => (
         <Tooltip
           key={label}
           label={label}
@@ -377,13 +377,11 @@ export default function EditorToolbar({
         align={align}
         label="Más opciones de formato"
       >
-        <p className="px-2 pt-1 pb-1 text-[10px] tracking-wide text-muted uppercase">
-          Formato
-        </p>
-        {secondary.map(({ label, shortcut, icon: Icon, active, disabled, action }) => (
+        {secondaryTools.map(({ label, shortcut, icon: Icon, active, disabled, action }) => (
           <Button
             key={label}
             variant="menu"
+            className="py-1.5!"
             aria-label={label}
             aria-keyshortcuts={
               shortcut
@@ -400,65 +398,16 @@ export default function EditorToolbar({
               setMenu(null);
             }}
           >
-            <Icon size={15} />
+            <Icon size={14} />
             <span className="flex-1">{label}</span>
             {shortcut && (
-              <span className="text-[10px] text-faint">
+              <kbd className="border border-line bg-subtle px-1 py-0.5 text-[10px] text-muted">
                 {formatShortcut(shortcut)}
-              </span>
+              </kbd>
             )}
           </Button>
         ))}
       </ToolbarPopover>
-      {!mobile && <>
-      <span className="my-0.5 h-px w-5 bg-line" aria-hidden="true" />
-      <Tooltip label="Posición de la barra" disabled={dragging || menu === "position"}>
-        <button
-          ref={positionRef}
-          type="button"
-          className={railButton}
-          aria-label="Posición de la barra"
-          aria-expanded={menu === "position"}
-          aria-haspopup="true"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() =>
-            setMenu((value) => (value === "position" ? null : "position"))
-          }
-        >
-          <Position size={15} />
-        </button>
-      </Tooltip>
-      <ToolbarPopover
-        open={menu === "position" && !dragging}
-        anchorRef={positionRef}
-        align={align}
-        label="Ubicación de herramientas"
-      >
-        {TOOLBAR_POSITIONS.map((option) => (
-          <Button
-            key={option.id}
-            variant="menu"
-            aria-pressed={placement === option.id}
-            onClick={() => {
-              onPlacementChange(option.id);
-              setMenu(null);
-              positionRef.current?.focus();
-            }}
-          >
-            <span
-              className="relative size-4 shrink-0 rounded-sm border border-strong"
-              aria-hidden="true"
-            >
-              <span
-                className={`absolute size-1.5 rounded-xs bg-muted ${cornerPreview[option.id]}`}
-              />
-            </span>
-            <span className="flex-1">{option.label}</span>
-            {placement === option.id && <Check size={13} />}
-          </Button>
-        ))}
-      </ToolbarPopover>
-      </>}
     </div>
   );
 }

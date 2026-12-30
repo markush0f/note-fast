@@ -8,7 +8,6 @@ import {
   Copy as CopyIcon,
   WarningCircle as WarningCircleIcon,
   Download as DownloadIcon,
-  MoreHoriz as MoreHorizIcon,
   Refresh as RefreshIcon,
   Plus as PlusIcon,
   Search as SearchIcon,
@@ -86,7 +85,23 @@ export const Check = icon(CheckIcon);
 export const Copy = icon(CopyIcon);
 export const WarningCircle = icon(WarningCircleIcon);
 export const Download = icon(DownloadIcon);
-export const MoreHoriz = icon(MoreHorizIcon);
+export function MoreHoriz({ size = 18, ...props }: IconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+      {...props}
+    >
+      <circle cx="5.5" cy="12" r="1.65" />
+      <circle cx="12" cy="12" r="1.65" />
+      <circle cx="18.5" cy="12" r="1.65" />
+    </svg>
+  );
+}
 export const Refresh = icon(RefreshIcon);
 export const Plus = icon(PlusIcon);
 export const Search = icon(SearchIcon);
