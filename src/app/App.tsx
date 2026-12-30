@@ -3,6 +3,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -27,7 +28,8 @@ import {
   Settings,
 } from "../shared/ui/icons";
 import { Button, iconButtonClass, MenuItems } from "../shared/ui/ui";
-import { createNote, plainText, type Note } from "../features/workspace/model/notes";
+import { createNote, type Note } from "../features/workspace/model/notes";
+import { cachedPlainText } from "../infrastructure/storage/search-index";
 import type { PageContext, PageProposal } from "../features/assistant/api/ai";
 import { checkBlockContentSize } from '../features/editor/blocks/note-blocks';
 import { printNote } from '../features/workspace/export/print-note';
@@ -53,15 +55,10 @@ import {
   type Workspace,
 } from "../features/workspace/model/workspace";
 import FileExplorer from "../features/workspace/components/FileExplorer";
-import NoteHistoryDialog from '../features/workspace/components/NoteHistoryDialog';
 import Dialog from "../shared/ui/Dialog";
-import SettingsDialog from "../features/settings/components/SettingsDialog";
-import TrashDialog from "../features/workspace/components/TrashDialog";
-import ChatPanel from "../features/assistant/components/ChatPanel";
 import EditorErrorBoundary from "../features/editor/components/EditorErrorBoundary";
 import { downloadWorkspace } from "../features/workspace/export/backup";
 import { applyTheme, getInitialTheme } from "../shared/theme/theme";
-import IconPicker from "../features/workspace/icons/IconPicker";
 import type { ItemTarget } from "../features/workspace/icons/item-icons";
 import { DEFAULT_TOOLBAR_POSITION } from "../features/editor/toolbar/editor-layout";
 import UpdateLayout from './UpdateLayout';
@@ -69,6 +66,11 @@ import { DEFAULT_EDITOR_SPACING } from '../features/editor/formatting/editor-spa
 
 const NoteEditor = lazy(() => import("../features/editor/components/NoteEditor"));
 const NotebookCover = lazy(() => import('../features/workspace/components/NotebookCover'));
+const NoteHistoryDialog = lazy(() => import('../features/workspace/components/NoteHistoryDialog'));
+const SettingsDialog = lazy(() => import("../features/settings/components/SettingsDialog"));
+const TrashDialog = lazy(() => import("../features/workspace/components/TrashDialog"));
+const ChatPanel = lazy(() => import("../features/assistant/components/ChatPanel"));
+const IconPicker = lazy(() => import("../features/workspace/icons/IconPicker"));
 
 export default function App() {
   const notebookRef = useRef<OfflineNotebook | null>(null);
@@ -81,10 +83,10 @@ export default function App() {
     if (notebookRef.current) notebookRef.current.update(action);
     else setWorkspaceState(action);
   };
-  const notes = workspace.notes.filter((note) => !note.deletedAt);
-  const notebooks = workspace.notebooks.filter((notebook) => !notebook.deletedAt);
-  const trashedNotes = workspace.notes.filter((note) => note.deletedAt);
-  const trashedNotebooks = workspace.notebooks.filter((notebook) => notebook.deletedAt);
+  const notes = useMemo(() => workspace.notes.filter((note) => !note.deletedAt), [workspace.notes]);
+  const notebooks = useMemo(() => workspace.notebooks.filter((notebook) => !notebook.deletedAt), [workspace.notebooks]);
+  const trashedNotes = useMemo(() => workspace.notes.filter((note) => note.deletedAt), [workspace.notes]);
+  const trashedNotebooks = useMemo(() => workspace.notebooks.filter((notebook) => notebook.deletedAt), [workspace.notebooks]);
   const [chatGPTResult] = useState(() => new URLSearchParams(location.search).get('chatgpt'));
   const [settingsOpen, setSettingsOpen] = useState(Boolean(chatGPTResult));
   const [chatgptVersion, setChatgptVersion] = useState(0);
@@ -776,84 +778,94 @@ export default function App() {
         )}
       </main>
 
-      <ChatPanel
-        key={user?.id ?? 'signed-out'}
-        userId={user?.id ?? ''}
-        chatgptVersion={chatgptVersion}
-        page={selected ? { id: selected.id, title: selected.title, content: plainText(selected.content).slice(0, 16000), sourceContent: selected.content } : undefined}
-        onApplyProposal={applyAssistantProposal}
-        open={chatOpen}
-        onClose={() => setChatOpen(false)}
-      />
+      {chatOpen && (
+        <Suspense fallback={null}>
+          <ChatPanel
+            key={user?.id ?? 'signed-out'}
+            userId={user?.id ?? ''}
+            chatgptVersion={chatgptVersion}
+            page={selected ? { id: selected.id, title: selected.title, content: cachedPlainText(selected).slice(0, 16000), sourceContent: selected.content } : undefined}
+            onApplyProposal={applyAssistantProposal}
+            open={chatOpen}
+            onClose={() => setChatOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      {historyId && selected?.id === historyId && notebookRef.current && <NoteHistoryDialog key={historyId} note={selected} notebook={notebookRef.current} onClose={() => setHistoryId(null)} />}
+      {historyId && selected?.id === historyId && notebookRef.current && <Suspense fallback={null}><NoteHistoryDialog key={historyId} note={selected} notebook={notebookRef.current} onClose={() => setHistoryId(null)} /></Suspense>}
       {trashOpen && (
-        <TrashDialog
-          notes={trashedNotes}
-          notebooks={trashedNotebooks}
-          onClose={() => setTrashOpen(false)}
-          onRestoreNote={(id) => {
-            const next = restoreNote(workspace, id);
-            const note = next.notes.find((item) => item.id === id);
-            setWorkspace(next);
-            if (note) {
-              setSelectedId(note.id);
-              setActiveNotebookId(note.notebookId);
-              setExplorerSelection({ kind: "note", id: note.id });
-              setMobileEditor(true);
+        <Suspense fallback={null}>
+          <TrashDialog
+            notes={trashedNotes}
+            notebooks={trashedNotebooks}
+            onClose={() => setTrashOpen(false)}
+            onRestoreNote={(id) => {
+              const next = restoreNote(workspace, id);
+              const note = next.notes.find((item) => item.id === id);
+              setWorkspace(next);
+              if (note) {
+                setSelectedId(note.id);
+                setActiveNotebookId(note.notebookId);
+                setExplorerSelection({ kind: "note", id: note.id });
+                setMobileEditor(true);
+              }
+              setTrashOpen(false);
+            }}
+            onRestoreNotebook={id => {
+              setWorkspace(restoreNotebook(workspace, id));
+              setActiveNotebookId(id);
+              setExplorerSelection({ kind: 'notebook', id });
+              setTrashOpen(false);
+            }}
+            onDeleteNote={(id) =>
+              setWorkspace(deleteForever(workspace, { kind: "note", id }))
             }
-            setTrashOpen(false);
-          }}
-          onRestoreNotebook={id => {
-            setWorkspace(restoreNotebook(workspace, id));
-            setActiveNotebookId(id);
-            setExplorerSelection({ kind: 'notebook', id });
-            setTrashOpen(false);
-          }}
-          onDeleteNote={(id) =>
-            setWorkspace(deleteForever(workspace, { kind: "note", id }))
-          }
-          onDeleteNotebook={id => setWorkspace(deleteForever(workspace, { kind: 'notebook', id }))}
-          onEmpty={() => setWorkspace(emptyTrash(workspace))}
-        />
+            onDeleteNotebook={id => setWorkspace(deleteForever(workspace, { kind: 'notebook', id }))}
+            onEmpty={() => setWorkspace(emptyTrash(workspace))}
+          />
+        </Suspense>
       )}
       {settingsOpen && (
-        <SettingsDialog
-          userId={user?.id}
-          chatGPTResult={chatGPTResult}
-          onChatGPTChange={() => setChatgptVersion(value => value + 1)}
-          theme={theme}
-          editorSpacing={editorSpacing}
-          onEditorSpacingChange={(editorSpacing) => setWorkspace(previous => ({ ...previous, editorSpacing }))}
-          onClose={() => setSettingsOpen(false)}
-          onThemeChange={(theme) =>
-            setWorkspace((previous) => ({ ...previous, theme }))
-          }
-          onExport={() => downloadWorkspace(workspace)}
-          onImport={(imported) => {
-            setWorkspace(imported);
-            setSelectedId(null);
-            setExplorerSelection(null);
-            setActiveNotebookId(imported.notebooks.find(book => !book.deletedAt)?.id ?? null);
-            setQuery("");
-            setFavorites(false);
-            setMobileEditor(false);
-            setSettingsOpen(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <SettingsDialog
+            userId={user?.id}
+            chatGPTResult={chatGPTResult}
+            onChatGPTChange={() => setChatgptVersion(value => value + 1)}
+            theme={theme}
+            editorSpacing={editorSpacing}
+            onEditorSpacingChange={(editorSpacing) => setWorkspace(previous => ({ ...previous, editorSpacing }))}
+            onClose={() => setSettingsOpen(false)}
+            onThemeChange={(theme) =>
+              setWorkspace((previous) => ({ ...previous, theme }))
+            }
+            onExport={() => downloadWorkspace(workspace)}
+            onImport={(imported) => {
+              setWorkspace(imported);
+              setSelectedId(null);
+              setExplorerSelection(null);
+              setActiveNotebookId(imported.notebooks.find(book => !book.deletedAt)?.id ?? null);
+              setQuery("");
+              setFavorites(false);
+              setMobileEditor(false);
+              setSettingsOpen(false);
+            }}
+          />
+        </Suspense>
       )}
       {iconTarget && iconItem && (
-        <IconPicker
-          name={
-            "title" in iconItem ? iconItem.title || "Sin título" : iconItem.name
-          }
-          value={iconItem.icon}
-          onClose={() => setIconTarget(null)}
-          onSelect={(icon) => {
-            setWorkspace((previous) => setItemIcon(previous, iconTarget, icon));
-            setIconTarget(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <IconPicker
+            name={
+              "title" in iconItem ? iconItem.title || "Sin título" : iconItem.name
+            }
+            value={iconItem.icon}
+            onClose={() => setIconTarget(null)}
+            onSelect={(icon) => {
+              setWorkspace((previous) => setItemIcon(previous, iconTarget, icon));
+              setIconTarget(null);
+            }}
+          />
+        </Suspense>
       )}
       {moveId && (
         <Dialog title="Mover página" onClose={() => setMoveId(null)}>

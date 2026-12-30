@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { isChartData, parseDecimal, type ChartBlockData } from './note-blocks';
-import { ChartGraphic } from './BlockPreview';
+import { ChartGraphic } from './ChartGraphic';
 
 export const fieldClass = 'rounded border border-line bg-surface px-2 py-1.5 text-sm text-ink';
 export default function ChartForm({ initial, onDirty, onApply, busy }: { initial: ChartBlockData; onDirty: () => void; onApply: (data: ChartBlockData) => void; busy: boolean }) {

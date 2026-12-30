@@ -1,8 +1,9 @@
-import { useState, type DragEvent } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { MoreHoriz, Palette, EditPencil, Plus, Star, Trash, Book } from '../../../shared/ui/icons';
 import { Button, iconButtonClass, MenuItems } from '../../../shared/ui/ui';
-import { filterNotes, plainText, searchExcerpt, type Note } from '../model/notes';
+import { filterNotes, searchExcerpt, type Note } from '../model/notes';
 import type { Notebook } from '../model/workspace';
+import { cachedPlainText, searchNotesFts } from '../../../infrastructure/storage/search-index';
 import ItemIcon from '../icons/ItemIcon';
 import type { ItemTarget } from '../icons/item-icons';
 
@@ -24,42 +25,85 @@ interface Props {
   onDeleteNotebook: (notebook: Notebook) => void;
   onMoveNote: (noteId: string, notebookId: string) => void;
 }
-export default function FileExplorer(props: Props) {
+function FileExplorer(props: Props) {
   const { notes, notebooks, selection, activeNotebookId, query, favorites } = props;
+  const deferredQuery = useDeferredValue(query);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(activeNotebookId ? [activeNotebookId] : []));
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
-  const searchNotebookId = notebooks.some(book => book.id === props.searchNotebookId) ? props.searchNotebookId : '';
-  const filtering = Boolean(query.trim() || favorites || searchNotebookId);
-  const results = filtering ? filterNotes(searchNotebookId ? notes.filter(note => note.notebookId === searchNotebookId) : notes, query, favorites) : [];
+  const [ftsIds, setFtsIds] = useState<string[] | null>(null);
+
+  const notebookNames = useMemo(() => new Map(notebooks.map(book => [book.id, book.name])), [notebooks]);
+  const notesById = useMemo(() => new Map(notes.map(note => [note.id, note])), [notes]);
+  const notesByNotebook = useMemo(() => {
+    const grouped = new Map<string, Note[]>();
+    for (const note of notes) {
+      const list = grouped.get(note.notebookId);
+      if (list) list.push(note);
+      else grouped.set(note.notebookId, [note]);
+    }
+    return grouped;
+  }, [notes]);
+
+  const searchNotebookId = props.searchNotebookId && notebookNames.has(props.searchNotebookId) ? props.searchNotebookId : '';
+  const trimmedQuery = deferredQuery.trim();
+  const filtering = Boolean(trimmedQuery || favorites || searchNotebookId);
+
+  useEffect(() => {
+    if (!trimmedQuery) { setFtsIds(null); return; }
+    let cancelled = false;
+    void searchNotesFts(trimmedQuery).then(ids => {
+      if (!cancelled) setFtsIds(ids);
+    });
+    return () => { cancelled = true; };
+  }, [trimmedQuery]);
+
+  const results = useMemo(() => {
+    if (!filtering) return [];
+    if (trimmedQuery && ftsIds !== null) {
+      const matched: Note[] = [];
+      for (const id of ftsIds) {
+        const note = notesById.get(id);
+        if (!note) continue;
+        if (searchNotebookId && note.notebookId !== searchNotebookId) continue;
+        if (favorites && !note.favorite) continue;
+        matched.push(note);
+      }
+      return matched;
+    }
+    const pool = searchNotebookId ? (notesByNotebook.get(searchNotebookId) ?? []) : notes;
+    return filterNotes(pool, deferredQuery, favorites);
+  }, [filtering, trimmedQuery, ftsIds, notesById, searchNotebookId, favorites, notesByNotebook, notes, deferredQuery]);
+
   const highlighted = (excerpt: NonNullable<ReturnType<typeof searchExcerpt>>) => <>{excerpt.before}<mark className="rounded bg-selection px-0.5 font-semibold text-ink">{excerpt.match}</mark>{excerpt.after}</>;
   const resetDrag = () => { setDraggedId(null); setDropTarget(null); };
   const noteRows = (values: Note[], showNotebook = false) => values.map(note => {
     const title = note.title || 'Sin título';
-    const body = showNotebook && query.trim() ? searchExcerpt(plainText(note.content).replace(/\s+/gu, ' '), query) : null;
-    const titleMatch = showNotebook && query.trim() ? searchExcerpt(title, query) : null;
-    return <li key={note.id}>
-    <button type="button" data-search-result={showNotebook || undefined} draggable className={`mb-0.5 block w-full cursor-grab rounded px-2.5 py-1.5 text-left hover:bg-hover active:cursor-grabbing aria-[current=true]:bg-selection ${draggedId === note.id ? 'opacity-40' : ''}`} aria-label={`Abrir ${note.title || 'Sin título'}`} aria-current={selection?.kind === 'note' && selection.id === note.id ? 'true' : undefined} title={`${note.title || 'Sin título'}\n${plainText(note.content) || 'Página vacía'}`} onClick={() => props.onSelect(note)} onDragStart={event => { event.dataTransfer.setData(NOTE_DRAG_TYPE, note.id); event.dataTransfer.effectAllowed = 'move'; setDraggedId(note.id); setAnnouncement('Suelta la página sobre otro cuaderno para moverla.'); }} onDragEnd={resetDrag}>
+    const text = cachedPlainText(note);
+    const body = showNotebook && trimmedQuery ? searchExcerpt(text.replace(/\s+/gu, ' '), deferredQuery) : null;
+    const titleMatch = showNotebook && trimmedQuery ? searchExcerpt(title, deferredQuery) : null;
+    return <li key={note.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_32px]">
+    <button type="button" data-search-result={showNotebook || undefined} draggable className={`mb-0.5 block w-full cursor-grab rounded px-2.5 py-1.5 text-left hover:bg-hover active:cursor-grabbing aria-[current=true]:bg-selection ${draggedId === note.id ? 'opacity-40' : ''}`} aria-label={`Abrir ${note.title || 'Sin título'}`} aria-current={selection?.kind === 'note' && selection.id === note.id ? 'true' : undefined} title={`${title}\n${text || 'Página vacía'}`} onClick={() => props.onSelect(note)} onDragStart={event => { event.dataTransfer.setData(NOTE_DRAG_TYPE, note.id); event.dataTransfer.effectAllowed = 'move'; setDraggedId(note.id); setAnnouncement('Suelta la página sobre otro cuaderno para moverla.'); }} onDragEnd={resetDrag}>
       <span className="flex items-center gap-2 text-xs leading-5"><ItemIcon icon={note.icon} kind="note" size={13} className="shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate">{titleMatch ? highlighted(titleMatch) : title}</span>{note.favorite && <Star size={11} className="shrink-0 text-muted" fill="currentColor" />}</span>
-      {showNotebook && <span className="block truncate pl-5 text-[10px] leading-4 text-muted">{notebooks.find(book => book.id === note.notebookId)?.name ?? 'Cuaderno'}</span>}
+      {showNotebook && <span className="block truncate pl-5 text-[10px] leading-4 text-muted">{notebookNames.get(note.notebookId) ?? 'Cuaderno'}</span>}
       {body && <span className="mt-0.5 block pl-5 text-xs leading-snug text-secondary">{highlighted(body)}</span>}
     </button>
   </li>;
   });
   const destinations = (notebookId: string) => ({
     onDragOver: (event: DragEvent<HTMLElement>) => {
-      const note = notes.find(item => item.id === draggedId);
+      const note = draggedId ? notesById.get(draggedId) : undefined;
       if (!note || note.notebookId === notebookId || !event.dataTransfer.types.includes(NOTE_DRAG_TYPE)) { event.dataTransfer.dropEffect = 'none'; return; }
       event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move'; setDropTarget(notebookId);
     },
     onDragLeave: (event: DragEvent<HTMLElement>) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropTarget(current => current === notebookId ? null : current); },
     onDrop: (event: DragEvent<HTMLElement>) => {
-      const note = notes.find(item => item.id === draggedId);
+      const note = draggedId ? notesById.get(draggedId) : undefined;
       if (!note || note.notebookId === notebookId || !event.dataTransfer.types.includes(NOTE_DRAG_TYPE)) return;
       event.preventDefault(); event.stopPropagation();
       const id = event.dataTransfer.getData(NOTE_DRAG_TYPE);
-      if (id === draggedId) { props.onMoveNote(id, notebookId); setAnnouncement(`Página movida a ${notebooks.find(book => book.id === notebookId)?.name}.`); }
+      if (id === draggedId) { props.onMoveNote(id, notebookId); setAnnouncement(`Página movida a ${notebookNames.get(notebookId)}.`); }
       resetDrag();
     },
   });
@@ -67,7 +111,7 @@ export default function FileExplorer(props: Props) {
     <p role="status" className="sr-only">{announcement}</p>
     {filtering ? <div><ul className="list-none" aria-label="Resultados">{noteRows(results, true)}</ul>{!results.length && <p role="status" className="px-3 py-9 text-center text-xs text-muted">{query || searchNotebookId ? 'Sin resultados' : 'No hay favoritas'}</p>}</div> : <ul className="list-none">
       {notebooks.map(book => {
-        const pages = filterNotes(notes.filter(note => note.notebookId === book.id), '', false);
+        const pages = filterNotes(notesByNotebook.get(book.id) ?? [], '', false);
         const isExpanded = expanded.has(book.id);
         const current = selection?.kind === 'notebook' && selection.id === book.id;
         return <li key={book.id}>
@@ -86,3 +130,5 @@ export default function FileExplorer(props: Props) {
     {filtering && draggedId !== null && <div className="mt-3" aria-label="Cuadernos de destino"><p className="px-2 pb-1 text-[10px] text-muted">Mover a otro cuaderno</p>{notebooks.map(book => <button key={book.id} {...destinations(book.id)} type="button" className="flex w-full items-center gap-2 rounded px-2 py-2 text-left text-xs hover:bg-hover" onClick={() => { props.onMoveNote(draggedId, book.id); resetDrag(); }}><Book size={15} />{book.name}</button>)}</div>}
   </div>;
 }
+
+export default memo(FileExplorer);

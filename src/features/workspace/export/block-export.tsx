@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { attachmentDataURL } from '../../../infrastructure/storage/attachments';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { ChartGraphic, DataTable } from '../../editor/blocks/BlockPreview';
+import { DataTable } from '../../editor/blocks/BlockPreview';
+import { ChartGraphic } from '../../editor/blocks/ChartGraphic';
 import { readBlock, type ChartBlockData } from '../../editor/blocks/note-blocks';
 
 async function chartSVG(data: ChartBlockData): Promise<string> {
