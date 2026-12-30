@@ -83,16 +83,35 @@ export default function FloatingToolbar({
   const toolbarSize = { width: size.toolbarWidth, height: size.toolbarHeight };
   const coordinates =
     preview ?? getToolbarCoordinates(placement, size, toolbarSize);
+  const anchoredCorner = !mobile && !preview && typeof placement === "string" ? placement : null;
+  const anchorRightPoint = !mobile && !preview && typeof placement === "object" && placement.x >= 0.5;
+  const desktopPositionStyle = anchoredCorner
+    ? {
+        top: anchoredCorner.startsWith("top") ? "12px" : undefined,
+        bottom: anchoredCorner.startsWith("bottom") ? "12px" : undefined,
+        left: anchoredCorner.endsWith("left") ? "12px" : undefined,
+        right: anchoredCorner.endsWith("right") ? "12px" : undefined,
+      }
+    : anchorRightPoint
+      ? {
+          top: 0,
+          right: `${Math.max(0, size.width - size.toolbarWidth - coordinates.x)}px`,
+          transform: `translateY(${coordinates.y}px)`,
+          visibility: size.toolbarWidth ? ("visible" as const) : ("hidden" as const),
+        }
+      : {
+          top: 0,
+          left: 0,
+          transform: `translate(${coordinates.x}px, ${coordinates.y}px)`,
+          visibility: size.toolbarWidth ? ("visible" as const) : ("hidden" as const),
+        };
   return (
     <div
       ref={toolbarRef}
       data-floating-toolbar
       data-toolbar-dragging={preview ? "true" : undefined}
-      className={mobile ? 'z-10 order-last w-full shrink-0' : `absolute top-0 left-0 w-max max-w-[calc(100%_-_1.5rem)] ${preview ? "z-40 select-none" : "z-10"}`}
-      style={mobile ? undefined : {
-        transform: `translate(${coordinates.x}px, ${coordinates.y}px)`,
-        visibility: size.toolbarWidth ? "visible" : "hidden",
-      }}
+      className={mobile ? 'z-10 order-last w-full shrink-0' : `absolute w-max max-w-[calc(100%_-_1.5rem)] ${preview ? "z-40 select-none" : "z-10"}`}
+      style={mobile ? undefined : desktopPositionStyle}
     >
       <EditorToolbar
         editor={editor}
