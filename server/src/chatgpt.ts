@@ -74,6 +74,7 @@ function readTokens(data: Record<string, unknown>, previous?: Tokens): Tokens {
 
 export function chatgptConnection(secret: string, origins: string[], database: Pick<Pool, 'query' | 'connect'>) {
   const attempts = new Map<string, Attempt>()
+  const refreshing = new Map<string, Promise<string | undefined>>()
   const keys = createRemoteJWKSet(new URL('/.well-known/jwks.json', ISSUER), { timeoutDuration: 10_000 })
   const hostBytes = createHmac('sha256', secret).update('ntbk/chatgpt/host').digest().subarray(0, 16)
   hostBytes[6] = (hostBytes[6] & 15) | 64
@@ -127,7 +128,7 @@ export function chatgptConnection(secret: string, origins: string[], database: P
       await db.query('COMMIT')
       return result
     } catch (cause) {
-      await db.query('ROLLBACK').catch(() => {})
+      await db.query('ROLLBACK').catch(() => { })
       throw cause
     } finally { db.release() }
   }
@@ -136,16 +137,33 @@ export function chatgptConnection(secret: string, origins: string[], database: P
     const current = await loadProfile(userId)
     if (!current?.tokens?.scopes.includes(PLAN_SCOPE)) return undefined
     if (current.tokens.expiresAt > Date.now() + 60_000) return current.tokens.accessToken
-    return withProfile(userId, async (profile, db) => {
-      const tokens = profile?.tokens
-      if (!profile || !tokens?.scopes.includes(PLAN_SCOPE)) return undefined
-      if (tokens.expiresAt > Date.now() + 60_000) return tokens.accessToken
-      if (!tokens.refreshToken) return tokens.expiresAt > Date.now() ? tokens.accessToken : undefined
-      const result = await tokenRequest({ grant_type: 'refresh_token', client_id: profile.clientId, refresh_token: tokens.refreshToken })
-      const renewed = result ? readTokens(result, tokens) : undefined
-      await saveProfile(userId, { ...profile, tokens: renewed }, db)
-      return renewed?.scopes.includes(PLAN_SCOPE) ? renewed.accessToken : undefined
+    if (!current.tokens.refreshToken) return current.tokens.expiresAt > Date.now() ? current.tokens.accessToken : undefined
+
+    const existing = refreshing.get(userId)
+    if (existing) return existing
+
+    const task = (async () => {
+      // Perform the external OAuth HTTP call outside any Postgres transaction so pool connections are never held idle.
+      const snapshotRefresh = current.tokens!.refreshToken!
+      const result = await tokenRequest({ grant_type: 'refresh_token', client_id: current.clientId, refresh_token: snapshotRefresh })
+      const renewed = result ? readTokens(result, current.tokens) : undefined
+
+      return withProfile(userId, async (profile, db) => {
+        const tokens = profile?.tokens
+        if (!profile || !tokens?.scopes.includes(PLAN_SCOPE)) return undefined
+        if (tokens.expiresAt > Date.now() + 60_000) return tokens.accessToken
+        if (profile.clientId !== current.clientId || tokens.refreshToken !== snapshotRefresh) {
+          return tokens.expiresAt > Date.now() ? tokens.accessToken : undefined
+        }
+        await saveProfile(userId, { ...profile, tokens: renewed }, db)
+        return renewed?.scopes.includes(PLAN_SCOPE) ? renewed.accessToken : undefined
+      })
+    })().finally(() => {
+      if (refreshing.get(userId) === task) refreshing.delete(userId)
     })
+
+    refreshing.set(userId, task)
+    return task
   }
 
   async function models(userId: string, signal: AbortSignal) {
@@ -372,5 +390,5 @@ export async function chatgptReply(
       if (event.type === 'response.incomplete') break
     }
     throw new ChatGPTRequestError('ai_invalid_response', 502)
-  } finally { await events.cancel().catch(() => {}); events.releaseLock() }
+  } finally { await events.cancel().catch(() => { }); events.releaseLock() }
 }
