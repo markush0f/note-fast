@@ -16,14 +16,14 @@ beforeEach(() => {
 });
 
 describe("appearance preference", () => {
-  it("defaults to light and recognizes only supported themes", () => {
-    expect(getInitialTheme()).toBe("light");
+  it("defaults to dark and recognizes only supported themes", () => {
+    expect(getInitialTheme()).toBe("dark");
     expect(isTheme("light")).toBe(true);
     expect(isTheme("dark")).toBe(true);
     for (const value of [undefined, null, "system", {}, 1])
       expect(isTheme(value)).toBe(false);
     localStorage.setItem(THEME_CACHE_KEY, "unsupported");
-    expect(getInitialTheme()).toBe("light");
+    expect(getInitialTheme()).toBe("dark");
   });
   it("applies and caches each appearance", () => {
     const meta = document.createElement('meta');
@@ -33,11 +33,11 @@ describe("appearance preference", () => {
       applyTheme("dark");
       expect(document.documentElement.dataset.theme).toBe("dark");
       expect(getInitialTheme()).toBe("dark");
-      expect(meta.content).toBe('#1c142d');
+      expect(meta.content).toBe('#0a0a0a');
       applyTheme("light");
       expect(document.documentElement.dataset.theme).toBe("light");
       expect(getInitialTheme()).toBe("light");
-      expect(meta.content).toBe('#fefcff');
+      expect(meta.content).toBe('#ffffff');
     } finally { meta.remove(); }
   });
   it("still changes the appearance if the first-paint cache is blocked", () => {
@@ -47,9 +47,9 @@ describe("appearance preference", () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked");
     });
-    expect(getInitialTheme()).toBe("light");
-    expect(() => applyTheme("dark")).not.toThrow();
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(getInitialTheme()).toBe("dark");
+    expect(() => applyTheme("light")).not.toThrow();
+    expect(document.documentElement.dataset.theme).toBe("light");
   });
   it("loads saved appearance without changing existing notes or toolbar preferences", () => {
     const workspace = {

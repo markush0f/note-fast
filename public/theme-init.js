@@ -1,8 +1,9 @@
 // Apply the cached appearance before the first paint. The workspace is authoritative.
 try {
   const theme = localStorage.getItem("ntbk:theme");
-  document.documentElement.dataset.theme = theme === "dark" ? "dark" : "light";
-  if (theme === "dark") document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#1c142d");
+  const resolved = theme === "light" ? "light" : "dark";
+  document.documentElement.dataset.theme = resolved;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", resolved === "dark" ? "#0a0a0a" : "#ffffff");
 } catch {
-  document.documentElement.dataset.theme = "light";
+  document.documentElement.dataset.theme = "dark";
 }
