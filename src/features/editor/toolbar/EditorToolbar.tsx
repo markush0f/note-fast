@@ -33,8 +33,9 @@ import { Button } from "../../../shared/ui/ui";
 import Tooltip from "../../../shared/ui/Tooltip";
 import FontSizeControl from "./FontSizeControl";
 import ToolbarPopover from "./ToolbarPopover";
+import ColorPickerPopover from "./ColorPickerPopover";
 import { formatShortcut } from "../../../shared/lib/shortcuts";
-import { isTextColor, parseLink, TEXT_COLORS } from "../formatting/text-format";
+import { parseLink } from "../formatting/text-format";
 import {
   getToolbarPlacementCorner,
   type ToolbarPlacement,
@@ -346,7 +347,7 @@ export default function EditorToolbar({
           <ColorPicker size={16} />
         </button>
       </Tooltip>
-      <ColorFields
+      <ColorPickerPopover
         editor={editor}
         open={menu === "color" && !dragging}
         anchorRef={colorRef}
@@ -501,77 +502,3 @@ function LinkFields({
   );
 }
 
-function ColorFields({
-  editor,
-  open,
-  anchorRef,
-  align,
-  onDone,
-}: {
-  editor: Editor;
-  open: boolean;
-  anchorRef: RefObject<HTMLElement | null>;
-  align: "left" | "right";
-  onDone: () => void;
-}) {
-  const color = useEditorState({
-    editor,
-    selector: ({ editor }) => {
-      const value = editor.getAttributes("textStyle").color;
-      return typeof value === "string" ? value : "";
-    },
-  });
-  return (
-    <ToolbarPopover
-      open={open}
-      anchorRef={anchorRef}
-      align={align}
-      label="Color de texto"
-    >
-      <div className="px-1 py-1">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Colores">
-          {TEXT_COLORS.map((swatch) => (
-            <button
-              key={swatch.id}
-              type="button"
-              aria-label={swatch.label}
-              aria-pressed={color.toLowerCase() === swatch.id}
-              className="size-6 rounded-full border border-line aria-pressed:outline-2 aria-pressed:outline-offset-2 aria-pressed:outline-strong"
-              style={{ backgroundColor: swatch.id }}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                editor.chain().focus().setColor(swatch.id).run();
-                onDone();
-              }}
-            />
-          ))}
-          <label className="inline-flex size-6 cursor-pointer overflow-hidden rounded-full border border-line">
-            <input
-              type="color"
-              aria-label="Color personalizado"
-              className="size-8 cursor-pointer border-0 bg-transparent p-0"
-              value={isTextColor(color) ? color : "#57534e"}
-              onInput={(event) => {
-                const value = event.currentTarget.value;
-                if (!isTextColor(value)) return;
-                editor.chain().focus().setColor(value).run();
-              }}
-            />
-          </label>
-        </div>
-        <Button
-          variant="menu"
-          className="mt-1"
-          disabled={!color}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            editor.chain().focus().unsetColor().run();
-            onDone();
-          }}
-        >
-          Quitar color
-        </Button>
-      </div>
-    </ToolbarPopover>
-  );
-}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isTextColor, parseLink } from "../../../../../src/features/editor/formatting/text-format";
+import { hexToHsv, hsvToHex, isTextColor, normalizeHexColor, parseLink } from "../../../../../src/features/editor/formatting/text-format";
 
 describe("text format values", () => {
   it("accepts web and mail links and rejects other protocols", () => {
@@ -25,5 +25,15 @@ describe("text format values", () => {
     expect(isTextColor("#1D4ED8")).toBe(true);
     for (const value of ["red", "#fff", "#1d4ed8ff", "rgb(0,0,0)", ""])
       expect(isTextColor(value)).toBe(false);
+  });
+
+  it("normalizes short/full hex values and roundtrips HSV conversions", () => {
+    expect(normalizeHexColor("#f0a")).toBe("#ff00aa");
+    expect(normalizeHexColor("38BDF8")).toBe("#38bdf8");
+    expect(normalizeHexColor("invalid")).toBeNull();
+    for (const sample of ["#ff0000", "#00ff00", "#0000ff", "#38bdf8", "#f5f5f5", "#0a0a0a"]) {
+      const { h, s, v } = hexToHsv(sample);
+      expect(hsvToHex(h, s, v)).toBe(sample);
+    }
   });
 });
