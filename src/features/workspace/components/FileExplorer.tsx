@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { MoreHoriz, Palette, EditPencil, Plus, Star, Trash, Book, NavArrowRight, Copy, Page } from '../../../shared/ui/icons';
 import { Button, iconButtonClass, MenuItems } from '../../../shared/ui/ui';
@@ -54,6 +54,7 @@ function FileExplorer(props: Props) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
 
   const notebookNames = useMemo(() => new Map(notebooks.map(book => [book.id, book.name])), [notebooks]);
@@ -83,14 +84,25 @@ function FileExplorer(props: Props) {
 
   useEffect(() => {
     if (!contextMenu) return;
-    const close = () => setContextMenu(null);
+    const close = () => {
+      setContextMenu(null);
+      menuTriggerRef.current = null;
+    };
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) close();
+      if (
+        event.target instanceof Node &&
+        !menuRef.current?.contains(event.target) &&
+        !menuTriggerRef.current?.contains(event.target)
+      ) {
+        close();
+      }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
+        const trigger = menuTriggerRef.current;
         close();
+        trigger?.focus();
       }
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -112,13 +124,21 @@ function FileExplorer(props: Props) {
     }
   }, [renamingId]);
 
-  const openNoteMenu = (event: MouseEvent, note: Note) => {
-    event.preventDefault();
-    event.stopPropagation();
+  const toggleNoteMenu = (button: HTMLButtonElement, note: Note) => {
+    if (contextMenu?.note.id === note.id) {
+      setContextMenu(null);
+      menuTriggerRef.current = null;
+      return;
+    }
+    const rect = button.getBoundingClientRect();
     const menuWidth = 208;
     const menuHeight = 260;
-    const x = Math.min(event.clientX, Math.max(8, window.innerWidth - menuWidth - 8));
-    const y = Math.min(event.clientY, Math.max(8, window.innerHeight - menuHeight - 8));
+    const x = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const y = spaceBelow >= menuHeight
+      ? rect.bottom + 4
+      : Math.max(8, rect.top - menuHeight - 4);
+    menuTriggerRef.current = button;
     setContextMenu({ note, x, y });
   };
 
@@ -155,7 +175,7 @@ function FileExplorer(props: Props) {
 
   const resetDrag = () => { setDraggedId(null); setDropTarget(null); };
 
-  const noteRows = (values: Note[], showNotebook = false) => values.map(note => {
+  const noteRows = (values: Note[], showNotebook = false, focusable = true) => values.map(note => {
     const title = note.title || t('common.untitled');
     const text = cachedPlainText(note);
     const body = showNotebook && trimmedQuery ? searchExcerpt(text.replace(/\s+/gu, ' '), deferredQuery) : null;
@@ -193,44 +213,66 @@ function FileExplorer(props: Props) {
 
     return (
       <li key={note.id} className="[content-visibility:auto] [contain-intrinsic-size:auto_32px]">
-        <button
-          type="button"
-          data-search-result={showNotebook || undefined}
-          draggable
-          aria-label={t('explorer.openPageAria', { title })}
-          aria-current={isSelected ? 'true' : undefined}
-          title={`${title}\n${text || t('explorer.emptyPage')}`}
-          onClick={() => props.onSelect(note)}
-          onContextMenu={event => openNoteMenu(event, note)}
-          onDragStart={event => {
-            event.dataTransfer.setData(NOTE_DRAG_TYPE, note.id);
-            event.dataTransfer.effectAllowed = 'move';
-            setDraggedId(note.id);
-            setAnnouncement(t('explorer.dragHint'));
-          }}
-          onDragEnd={resetDrag}
-          className={`mb-0.5 block w-full cursor-grab px-2.5 py-1.5 text-left transition-colors active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-strong ${
+        <div
+          className={`group/note mb-0.5 flex ${showNotebook ? 'items-start' : 'items-center'} transition-colors ${
             isSelected || isMenuTarget
               ? 'bg-selection/45 text-ink'
               : 'text-secondary hover:bg-hover/60 hover:text-ink'
           } ${draggedId === note.id ? 'opacity-40' : ''}`}
         >
-          <span className="flex items-center gap-2 text-xs leading-5">
-            <ItemIcon icon={note.icon} kind="note" size={13} className="shrink-0 text-muted" />
-            <span className="min-w-0 flex-1 truncate">{titleMatch ? highlighted(titleMatch) : title}</span>
-            {note.favorite && <Star size={11} className="shrink-0 text-muted" fill="currentColor" />}
-          </span>
-          {showNotebook && (
-            <span className="block truncate pl-5 text-[10px] leading-4 text-muted">
-              {notebookNames.get(note.notebookId) ?? t('common.notebook')}
+          <button
+            type="button"
+            tabIndex={focusable ? 0 : -1}
+            data-search-result={showNotebook || undefined}
+            draggable
+            aria-label={t('explorer.openPageAria', { title })}
+            aria-current={isSelected ? 'true' : undefined}
+            title={`${title}\n${text || t('explorer.emptyPage')}`}
+            onClick={() => props.onSelect(note)}
+            onDragStart={event => {
+              event.dataTransfer.setData(NOTE_DRAG_TYPE, note.id);
+              event.dataTransfer.effectAllowed = 'move';
+              setDraggedId(note.id);
+              setAnnouncement(t('explorer.dragHint'));
+            }}
+            onDragEnd={resetDrag}
+            className="min-w-0 flex-1 cursor-grab py-1.5 pl-2.5 pr-1 text-left active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-strong"
+          >
+            <span className="flex items-center gap-2 text-xs leading-5">
+              <ItemIcon icon={note.icon} kind="note" size={13} className="shrink-0 text-muted" />
+              <span className="min-w-0 flex-1 truncate">{titleMatch ? highlighted(titleMatch) : title}</span>
+              {note.favorite && <Star size={11} className="shrink-0 text-muted" fill="currentColor" />}
             </span>
-          )}
-          {body && (
-            <span className="mt-0.5 block pl-5 text-xs leading-snug text-secondary">
-              {highlighted(body)}
-            </span>
-          )}
-        </button>
+            {showNotebook && (
+              <span className="block truncate pl-5 text-[10px] leading-4 text-muted">
+                {notebookNames.get(note.notebookId) ?? t('common.notebook')}
+              </span>
+            )}
+            {body && (
+              <span className="mt-0.5 block pl-5 text-xs leading-snug text-secondary">
+                {highlighted(body)}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            tabIndex={focusable ? 0 : -1}
+            aria-label={t('explorer.actionsFor', { title })}
+            aria-haspopup="menu"
+            aria-expanded={isMenuTarget}
+            onClick={event => {
+              event.stopPropagation();
+              toggleNoteMenu(event.currentTarget, note);
+            }}
+            className={`${iconButtonClass} size-6! mr-0.5 shrink-0 transition-opacity ${showNotebook ? 'mt-1' : ''} ${
+              isMenuTarget
+                ? 'opacity-100 bg-hover text-ink'
+                : 'opacity-0 focus-visible:opacity-100 group-hover/note:opacity-100 max-[650px]:opacity-100 [@media(hover:none)]:opacity-100'
+            }`}
+          >
+            <MoreHoriz size={15} />
+          </button>
+        </div>
       </li>
     );
   });
@@ -362,7 +404,7 @@ function FileExplorer(props: Props) {
                 <div className="tree-collapse" data-open={isExpanded ? 'true' : 'false'} aria-hidden={!isExpanded}>
                   <div>
                     <ul className="ml-3 list-none border-l border-line pl-1.5">
-                      {noteRows(pages)}
+                      {noteRows(pages, false, isExpanded)}
                       <li>
                         <button
                           type="button"

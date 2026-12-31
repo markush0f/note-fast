@@ -8,6 +8,11 @@ import {
   Copy as CopyIcon,
   WarningCircle as WarningCircleIcon,
   Download as DownloadIcon,
+  Upload as UploadIcon,
+  HardDrive as HardDriveIcon,
+  Laptop as LaptopIcon,
+  OpenNewWindow as OpenNewWindowIcon,
+  CloudCheck as CloudCheckIcon,
   Refresh as RefreshIcon,
   Plus as PlusIcon,
   Search as SearchIcon,
@@ -85,6 +90,11 @@ export const Check = icon(CheckIcon);
 export const Copy = icon(CopyIcon);
 export const WarningCircle = icon(WarningCircleIcon);
 export const Download = icon(DownloadIcon);
+export const Upload = icon(UploadIcon);
+export const HardDrive = icon(HardDriveIcon);
+export const Laptop = icon(LaptopIcon);
+export const OpenNewWindow = icon(OpenNewWindowIcon);
+export const CloudCheck = icon(CloudCheckIcon);
 export function MoreHoriz({ size = 18, ...props }: IconProps) {
   return (
     <svg

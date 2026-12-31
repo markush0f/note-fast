@@ -17,26 +17,33 @@ it('filters by notebook and highlights the accented match in context', () => {
   expect(doc.querySelector('mark')?.textContent).toBe('reunión');
   expect(doc.querySelector('mark')?.parentElement?.textContent).toContain('del martes');
 });
-describe('FileExplorer',()=>{it('shows notebooks and their editable pages',()=>{const p=props();const html=renderToStaticMarkup(<FileExplorer {...p}/>);expect(html).toContain('Ideas');expect(html).toContain('Primera página');expect(html).not.toContain('Carpeta');});it('offers creation and page actions',()=>{const html=renderToStaticMarkup(<FileExplorer {...props()}/>);expect(html).toContain('Nueva página');});it('opens a right-click context menu on pages for rename, duplicate, favorite and delete',async()=>{
+describe('FileExplorer',()=>{it('shows notebooks and their editable pages',()=>{const p=props();const html=renderToStaticMarkup(<FileExplorer {...p}/>);expect(html).toContain('Ideas');expect(html).toContain('Primera página');expect(html).not.toContain('Carpeta');});it('offers creation and page actions',()=>{const html=renderToStaticMarkup(<FileExplorer {...props()}/>);expect(html).toContain('Nueva página');});it('opens a three-dots actions menu on pages for rename, duplicate, favorite and delete',async()=>{
   const p=props();
   const onRenameNote=vi.fn(), onDuplicateNote=vi.fn(), onToggleFavorite=vi.fn(), onDeleteNote=vi.fn();
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   try{
     await act(async()=>root.render(createElement(FileExplorer,{...p,onRenameNote,onDuplicateNote,onToggleFavorite,onDeleteNote})));
-    const pageButton=host.querySelector<HTMLButtonElement>('[aria-label="Abrir Primera página"]')!;
-    await act(async()=>{ pageButton.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:120})); });
+    const menuTrigger=host.querySelector<HTMLButtonElement>('[aria-label="Acciones de Primera página"]')!;
+    expect(menuTrigger).not.toBeNull();
+    await act(async()=>{ menuTrigger.click(); });
     const menu=document.querySelector('[role="menu"]')!;
     expect(menu).not.toBeNull();
     expect(menu.textContent).toContain('Renombrar');
     expect(menu.textContent).toContain('Duplicar');
     expect(menu.textContent).toContain('Eliminar');
 
+    // Clicking the trigger again toggles the menu closed
+    await act(async()=>{ menuTrigger.click(); });
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+
+    // Re-open menu and delete
+    await act(async()=>{ menuTrigger.click(); });
     const item=(label:string)=>[...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(el=>el.textContent?.includes(label))!;
     await act(async()=>item('Eliminar').click());
     expect(onDeleteNote).toHaveBeenCalledWith(p.notes[0].id);
 
     // Re-open menu and test inline rename
-    await act(async()=>{ pageButton.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:100,clientY:120})); });
+    await act(async()=>{ menuTrigger.click(); });
     await act(async()=>item('Renombrar').click());
     const input=host.querySelector<HTMLInputElement>('[aria-label="Nuevo título de la página"]')!;
     expect(input).not.toBeNull();
