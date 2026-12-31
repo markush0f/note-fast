@@ -103,13 +103,15 @@ describe('documentos con bloques', () => {
     expect(slice.content.firstChild!.attrs.id).not.toBe('source');
     expect(slice.content.firstChild!.attrs.payload).toBe(editor.state.doc.firstChild!.attrs.payload);
   });
-  it('migra v2 y legacy a v4, y exporta/importa sin perder libros', () => {
+  it('migra v2 y legacy a v5 normalizado, y exporta/importa sin perder libros', () => {
     const note = { ...createNote(), content: blockHTML('spreadsheet', newSpreadsheet()) + blockHTML('chart', newChart()) };
     const workspace = migrateWorkspace({ version: 2, notes: [note], folders: [], theme: 'dark' })!;
-    expect(workspace.version).toBe(4);
-    expect(workspace.notes[0]).toEqual(note);
+    expect(workspace.version).toBe(5);
+    expect(workspace.spreadsheets).toHaveLength(1);
+    expect(workspace.charts).toHaveLength(1);
+    expect(workspace.notes[0].content).not.toContain('data-ntbk-payload');
     expect(parseBackup(serializeWorkspace(workspace))).toEqual(workspace);
-    expect(migrateWorkspace([note])!.version).toBe(4);
+    expect(migrateWorkspace([note])!.version).toBe(5);
     expect(() => migrateWorkspace({ version: 99, notes: [], folders: [] })).toThrow();
   });
   it('indexa solo texto visible, no snapshots internos', () => {

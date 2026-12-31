@@ -1,4 +1,5 @@
 import { migrateWorkspace, type Workspace } from "../model/workspace";
+import { extractAttachmentIdsFromBlocks } from "../model/blocks";
 import { attachmentIds, attachmentDataURL, storeAttachment, FILE_TYPES, FILE_LIMIT } from '../../../infrastructure/storage/attachments';
 
 export function serializeWorkspace(workspace: Workspace): string {
@@ -25,10 +26,11 @@ export function parseBackup(text: string): Workspace {
 
 export async function importBackup(text: string): Promise<Workspace> {
   const workspace = parseBackup(text);
-  if (new Blob([serializeWorkspace(workspace)]).size > 5 * 1024 * 1024) throw new Error('El cuaderno supera el límite de 5 MiB, sin contar sus adjuntos.');
+  if (new Blob([serializeWorkspace(workspace)]).size > 10 * 1024 * 1024) throw new Error('El cuaderno supera el límite de 10 MiB, sin contar sus adjuntos.');
   const files: unknown = (JSON.parse(text) as { files?: unknown }).files;
   if (files === undefined) {
-    if (workspace.notes.some(note => attachmentIds(note.content).length)) throw new Error('Esta copia no incluye los archivos adjuntos. Expórtala de nuevo desde el dispositivo original.');
+    const hasBlockAttachments = extractAttachmentIdsFromBlocks(workspace.blocks ?? []).length > 0;
+    if (hasBlockAttachments || workspace.notes.some(note => attachmentIds(note.content).length)) throw new Error('Esta copia no incluye los archivos adjuntos. Expórtala de nuevo desde el dispositivo original.');
     return workspace;
   }
   if (!Array.isArray(files) || files.length > 50_000) throw new Error('Adjuntos de la copia no válidos.');
@@ -45,7 +47,14 @@ export async function importBackup(text: string): Promise<Workspace> {
     const stored = await storeAttachment(new File([bytes], file.name, { type: match[1] }));
     replacements.set(file.id, stored.id);
   }
-  return { ...workspace, notes: workspace.notes.map(note => {
+  const blocks = workspace.blocks?.map(block => {
+    if (block.blockType !== 'attachment') return block;
+    const oldId = String(block.props.attachmentId ?? block.props.id ?? '');
+    const nextId = replacements.get(oldId);
+    if (!nextId) throw new Error('Falta un adjunto en la copia.');
+    return { ...block, props: { ...block.props, attachmentId: nextId } };
+  });
+  return { ...workspace, ...(blocks ? { blocks } : {}), notes: workspace.notes.map(note => {
     const doc = new DOMParser().parseFromString(note.content, 'text/html');
     for (const element of doc.querySelectorAll('[data-attachment-id]')) {
       const id = replacements.get(element.getAttribute('data-attachment-id')!);
@@ -67,6 +76,13 @@ export async function downloadWorkspace(workspace: Workspace): Promise<void> {
       const element = [...doc.querySelectorAll('[data-attachment-id]')].find(el => el.getAttribute('data-attachment-id') === id);
       files.push({ id, name: element?.getAttribute('data-name') || 'Adjunto', data: await attachmentDataURL(id) });
     }
+  }
+  for (const block of workspace.blocks ?? []) {
+    if (block.blockType !== 'attachment') continue;
+    const id = String(block.props.attachmentId ?? block.props.id ?? '');
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    files.push({ id, name: String(block.props.name ?? 'Adjunto'), data: await attachmentDataURL(id) });
   }
   const blob = new Blob([JSON.stringify({ ...workspace, files })], {
     type: "application/json",

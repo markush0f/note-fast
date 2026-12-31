@@ -1,4 +1,10 @@
-import { readBlock, type BlockData, type ChartBlockData, type SpreadsheetBlockData } from '../../editor/blocks/note-blocks';
+import { type ChartBlockData, type SpreadsheetBlockData } from '../../editor/blocks/note-blocks';
+import {
+  extractTasksFromBlocks,
+  resolveBlockData,
+  type BlockAssetLookup,
+  type NoteBlock,
+} from './blocks';
 import { DEFAULT_LANGUAGE, localeFor, translate, type Language } from '../../../shared/i18n';
 import type { Note } from './notes';
 
@@ -17,7 +23,7 @@ export interface NoteInsight {
   attachmentCount: number;
 }
 
-const insightCache = new Map<string, { content: string; insight: NoteInsight }>();
+const insightCache = new Map<string, { key: string; insight: NoteInsight }>();
 
 function extractSpreadsheetPreviewRows(sheet: SpreadsheetBlockData, maxRows = 4, maxCols = 4): string[][] {
   if (sheet.preview?.rows?.length) {
@@ -43,9 +49,59 @@ export function spreadsheetMiniRows(sheet: SpreadsheetBlockData): string[][] {
   return extractSpreadsheetPreviewRows(sheet, 4, 4);
 }
 
-export function extractNoteInsight(note: Pick<Note, 'id' | 'content'>): NoteInsight {
+export function extractNoteInsight(
+  note: Pick<Note, 'id' | 'content'>,
+  options?: { blocks?: NoteBlock[]; assets?: BlockAssetLookup },
+): NoteInsight {
+  const blocks = options?.blocks;
+  const assets = options?.assets;
+
+  if (blocks?.length) {
+    const ordered = [...blocks].sort((a, b) => a.position - b.position);
+    const charts: ChartBlockData[] = [];
+    const spreadsheets: SpreadsheetBlockData[] = [];
+    let attachmentCount = 0;
+    const textParts: string[] = [];
+
+    for (const block of ordered) {
+      if (block.blockType === 'chart') {
+        const refId = String(block.props.refId ?? block.id);
+        const chart = assets?.charts.get(refId);
+        if (chart) charts.push(chart);
+        continue;
+      }
+      if (block.blockType === 'spreadsheet') {
+        const refId = String(block.props.refId ?? block.id);
+        const sheet = assets?.spreadsheets.get(refId);
+        if (sheet) spreadsheets.push(sheet);
+        continue;
+      }
+      if (block.blockType === 'attachment') {
+        attachmentCount++;
+        continue;
+      }
+      if (block.plainText) textParts.push(block.plainText);
+    }
+
+    const tasks = extractTasksFromBlocks(ordered);
+    const rawText = textParts.join(' ').replace(/\s+/gu, ' ').trim();
+    const wordCount = rawText ? rawText.split(/\s+/u).length : 0;
+    const excerpt = rawText.length > 180 ? `${rawText.slice(0, 177).trimEnd()}…` : rawText;
+
+    return {
+      excerpt,
+      wordCount,
+      tasks,
+      openTasks: tasks.filter(t => !t.checked).length,
+      charts,
+      spreadsheets,
+      attachmentCount,
+    };
+  }
+
+  const cacheKey = `${note.content}|${assets ? assets.charts.size + ':' + assets.spreadsheets.size : ''}`;
   const cached = insightCache.get(note.id);
-  if (cached && cached.content === note.content) return cached.insight;
+  if (cached && cached.key === cacheKey) return cached.insight;
 
   const empty: NoteInsight = {
     excerpt: '',
@@ -58,7 +114,7 @@ export function extractNoteInsight(note: Pick<Note, 'id' | 'content'>): NoteInsi
   };
 
   if (!note.content.trim() || typeof DOMParser === 'undefined') {
-    insightCache.set(note.id, { content: note.content, insight: empty });
+    insightCache.set(note.id, { key: cacheKey, insight: empty });
     return empty;
   }
 
@@ -67,7 +123,12 @@ export function extractNoteInsight(note: Pick<Note, 'id' | 'content'>): NoteInsi
   const spreadsheets: SpreadsheetBlockData[] = [];
 
   doc.querySelectorAll('[data-ntbk-block]').forEach(el => {
-    const block: BlockData | null = readBlock(el.getAttribute('data-ntbk-block'), el.getAttribute('data-ntbk-payload'));
+    const block = resolveBlockData(
+      el.getAttribute('data-ntbk-block'),
+      el.getAttribute('data-block-id'),
+      el.getAttribute('data-ntbk-payload'),
+      assets,
+    );
     if (block) {
       if ('series' in block) charts.push(block);
       else spreadsheets.push(block);
@@ -103,7 +164,7 @@ export function extractNoteInsight(note: Pick<Note, 'id' | 'content'>): NoteInsi
     attachmentCount,
   };
 
-  insightCache.set(note.id, { content: note.content, insight });
+  insightCache.set(note.id, { key: cacheKey, insight });
   if (insightCache.size > 5_000) {
     const first = insightCache.keys().next().value;
     if (first !== undefined) insightCache.delete(first);

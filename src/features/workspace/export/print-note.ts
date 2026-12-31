@@ -19,8 +19,10 @@ const PRINT_STYLES = `
   }
 `;
 
+import type { BlockAssetLookup } from '../model/blocks';
+
 /** Open synchronously during the click so popup blockers do not block the print view. */
-export async function printNote(title: string, html: string): Promise<void> {
+export async function printNote(title: string, html: string, assets?: BlockAssetLookup): Promise<void> {
   const view = window.open('', '_blank');
   if (!view) throw new Error('Permite las ventanas emergentes para exportar la nota como PDF.');
   view.opener = null;
@@ -31,7 +33,7 @@ export async function printNote(title: string, html: string): Promise<void> {
 
   try {
     const { exportNoteHTML } = await import('./block-export');
-    const content = await exportNoteHTML(html);
+    const content = await exportNoteHTML(html, assets);
     if (view.closed) return;
     doc.body.replaceChildren();
     const controls = doc.createElement('div');

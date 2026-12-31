@@ -1,7 +1,8 @@
-import { readBlock, type BlockData, type SpreadsheetBlockData } from '../../editor/blocks/note-blocks';
+import { type BlockData, type SpreadsheetBlockData } from '../../editor/blocks/note-blocks';
+import { resolveBlockData, type BlockAssetLookup } from '../model/blocks';
 import type { Note } from '../model/notes';
 
-const markdownCache = new Map<string, { content: string; md: string }>();
+const markdownCache = new Map<string, { key: string; md: string }>();
 
 function escapeTableCell(value: unknown): string {
   return String(value ?? '').replace(/\r?\n/gu, ' ').replace(/\|/gu, '\\|').trim();
@@ -184,7 +185,7 @@ function renderHtmlTable(table: Element): string {
   return renderMarkdownTable(header, body);
 }
 
-function renderBlock(node: Node, depth = 0): string {
+function renderBlock(node: Node, depth = 0, assets?: BlockAssetLookup): string {
   if (node.nodeType === 3) {
     return (node.textContent ?? '').replace(/\s+/gu, ' ').trim();
   }
@@ -193,7 +194,12 @@ function renderBlock(node: Node, depth = 0): string {
   const tag = el.tagName.toLowerCase();
 
   if (el.hasAttribute('data-ntbk-block')) {
-    const data = readBlock(el.getAttribute('data-ntbk-block'), el.getAttribute('data-ntbk-payload'));
+    const data = resolveBlockData(
+      el.getAttribute('data-ntbk-block'),
+      el.getAttribute('data-block-id'),
+      el.getAttribute('data-ntbk-payload'),
+      assets,
+    );
     return data ? blockToMarkdown(data) : '';
   }
 
@@ -220,7 +226,7 @@ function renderBlock(node: Node, depth = 0): string {
     return `\`\`\`${lang}\n${code}\n\`\`\``;
   }
   if (tag === 'blockquote') {
-    const inner = renderBlockChildren(el, depth);
+    const inner = renderBlockChildren(el, depth, assets);
     if (!inner) return '';
     return inner.split('\n').map(line => (line ? `> ${line}` : '>')).join('\n');
   }
@@ -228,10 +234,10 @@ function renderBlock(node: Node, depth = 0): string {
   if (tag === 'ol') return renderList(el, true, depth);
   if (tag === 'table') return renderHtmlTable(el);
 
-  return renderBlockChildren(el, depth);
+  return renderBlockChildren(el, depth, assets);
 }
 
-function renderBlockChildren(parent: Node, depth = 0): string {
+function renderBlockChildren(parent: Node, depth = 0, assets?: BlockAssetLookup): string {
   const blocks: string[] = [];
   let inlineBuffer = '';
   const flushInline = () => {
@@ -249,7 +255,7 @@ function renderBlockChildren(parent: Node, depth = 0): string {
         || ['p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'blockquote', 'pre', 'hr', 'table', 'figure'].includes(tag);
       if (isBlockTag) {
         flushInline();
-        const rendered = renderBlock(el, depth).trim();
+        const rendered = renderBlock(el, depth, assets).trim();
         if (rendered) blocks.push(rendered);
         return;
       }
@@ -264,20 +270,21 @@ function renderBlockChildren(parent: Node, depth = 0): string {
  * Converts TipTap note HTML (including task lists, attachments, charts, and Univer spreadsheets)
  * into clean, structured Markdown optimized for AI agents.
  */
-export function htmlToMarkdown(html: string): string {
+export function htmlToMarkdown(html: string, assets?: BlockAssetLookup): string {
   if (!html || !html.trim()) return '';
   if (typeof DOMParser === 'undefined') {
     return html.replace(/<[^>]+>/gu, ' ').replace(/\s+/gu, ' ').trim();
   }
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  return renderBlockChildren(doc.body).replace(/\n{3,}/gu, '\n\n').trim();
+  return renderBlockChildren(doc.body, 0, assets).replace(/\n{3,}/gu, '\n\n').trim();
 }
 
-export function cachedMarkdown(note: Pick<Note, 'id' | 'content'>): string {
+export function cachedMarkdown(note: Pick<Note, 'id' | 'content'>, assets?: BlockAssetLookup): string {
+  const key = `${note.content}|${assets ? `${assets.charts.size}:${assets.spreadsheets.size}` : ''}`;
   const cached = markdownCache.get(note.id);
-  if (cached && cached.content === note.content) return cached.md;
-  const md = htmlToMarkdown(note.content);
-  markdownCache.set(note.id, { content: note.content, md });
+  if (cached && cached.key === key) return cached.md;
+  const md = htmlToMarkdown(note.content, assets);
+  markdownCache.set(note.id, { key, md });
   if (markdownCache.size > 5_000) {
     const firstKey = markdownCache.keys().next().value;
     if (firstKey !== undefined) markdownCache.delete(firstKey);

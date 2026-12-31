@@ -33,7 +33,15 @@ export function fileRoutes(
         "SELECT content FROM user_note WHERE user_id = $1 AND content LIKE '%data-attachment-id%'",
         [user.id],
       )
-      const combined = [workspace.rows[0]?.payload ?? '', ...normalizedNotes.rows.map(row => row.content)].join('\n')
+      const normalizedBlocks = await client.query<{ attachment_id: string | null }>(
+        "SELECT COALESCE(props->>'attachmentId', props->>'id') AS attachment_id FROM user_note_block WHERE user_id = $1 AND block_type = 'attachment'",
+        [user.id],
+      )
+      const combined = [
+        workspace.rows[0]?.payload ?? '',
+        ...normalizedNotes.rows.map(row => row.content),
+        ...normalizedBlocks.rows.map(row => row.attachment_id ?? ''),
+      ].join('\n')
       let available: string[] = []
       if (combined.trim()) {
         // Treat any mention of a UUID as a reference. A false positive retains a file rather than deleting it.

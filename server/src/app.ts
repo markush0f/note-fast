@@ -11,17 +11,17 @@ import type { Auth } from './auth'
 import type { Config } from './config'
 import type { Pool } from 'pg'
 
-function isWorkspace(value: unknown): value is { version: 2 | 3 | 4; notes: unknown[]; folders?: unknown[]; notebooks?: unknown[] } {
+function isWorkspace(value: unknown): value is { version: 2 | 3 | 4 | 5; notes: unknown[]; folders?: unknown[]; notebooks?: unknown[] } {
   if (!value || typeof value !== 'object') return false
   const workspace = value as Record<string, unknown>
-  if (![2, 3, 4].includes(Number(workspace.version)) || !Array.isArray(workspace.notes)) return false
-  const containers = workspace.version === 4 ? workspace.notebooks : workspace.folders
+  if (![2, 3, 4, 5].includes(Number(workspace.version)) || !Array.isArray(workspace.notes)) return false
+  const containers = Number(workspace.version) >= 4 ? workspace.notebooks : workspace.folders
   if (!Array.isArray(containers)) return false
   if (workspace.notes.length > 20_000 || containers.length > 5_000) return false
   return workspace.notes.every((note) => note && typeof note === 'object'
     && typeof note.id === 'string' && typeof note.title === 'string' && typeof note.content === 'string'
     && typeof note.favorite === 'boolean' && typeof note.createdAt === 'string' && typeof note.updatedAt === 'string')
-    && (workspace.version === 4
+    && (Number(workspace.version) >= 4
       ? containers.every((book) => book && typeof book === 'object' && typeof book.id === 'string' && typeof book.name === 'string' && typeof book.description === 'string')
       : containers.every((folder) => folder && typeof folder === 'object' && typeof folder.id === 'string' && typeof folder.name === 'string' && (folder.parentId === null || typeof folder.parentId === 'string')))
 }
@@ -95,7 +95,7 @@ export function createApp({ auth, checkDatabase, config, database, blobStore }: 
   }
 
   app.use('/api/*', async (c, next) => {
-    if (c.req.path === '/api/sync' || c.req.path === '/api/sync/delta' || c.req.path.startsWith('/api/files/')) {
+    if (c.req.path === '/api/sync' || c.req.path === '/api/sync/delta' || c.req.path === '/api/tasks' || c.req.path.startsWith('/api/files/') || c.req.path.startsWith('/api/notes/')) {
       const user = await authenticatedUser(c.req.raw)
       if (!user) return c.json({ error: 'unauthorized' }, 401)
       if (c.req.header('X-Notebook-User') !== user.id) return c.json({ error: 'account_changed' }, 409)

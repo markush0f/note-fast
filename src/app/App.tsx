@@ -33,7 +33,13 @@ import { Button, iconButtonClass, MenuItems } from "../shared/ui/ui";
 import { createNote, type Note } from "../features/workspace/model/notes";
 import { cachedMarkdown } from "../features/workspace/export/note-markdown";
 import type { PageContext, PageProposal } from "../features/assistant/api/ai";
-import { checkBlockContentSize } from '../features/editor/blocks/note-blocks';
+import { checkBlockContentSize, type BlockData, type BlockKind } from '../features/editor/blocks/note-blocks';
+import {
+  blockDataToChart,
+  blockDataToSpreadsheet,
+  buildAssetLookup,
+  type NoteBlock,
+} from '../features/workspace/model/blocks';
 import { clearAuthToken, currentUser, signOut } from "../infrastructure/api/cloud";
 import { OfflineNotebook, cachedUser, rememberUser, forgetUser, hasPendingSignout, finishSignout, type OfflineUser, type SyncStatus } from '../infrastructure/sync/offline-sync';
 import { setAttachmentAccount } from '../infrastructure/storage/attachments';
@@ -85,10 +91,17 @@ const CommandPalette = lazy(() => import("../features/workspace/components/Comma
 export default function App() {
   const notebookRef = useRef<OfflineNotebook | null>(null);
   const [workspace, setWorkspaceState] = useState<Workspace>({
-    version: 4,
+    version: 5,
     notes: [],
     notebooks: [],
+    blocks: [],
+    spreadsheets: [],
+    charts: [],
   });
+  const assetLookup = useMemo(
+    () => buildAssetLookup(workspace),
+    [workspace.spreadsheets, workspace.charts],
+  );
   const setWorkspace = (action: Workspace | ((previous: Workspace) => Workspace)) => {
     if (notebookRef.current) notebookRef.current.update(action);
     else setWorkspaceState(action);
@@ -157,12 +170,24 @@ export default function App() {
   const actionsRef = useRef<HTMLDetailsElement>(null);
   const actionsButtonRef = useRef<HTMLElement>(null);
   const selected = notes.find((note) => note.id === selectedId);
+  const selectedBlocks = useMemo(
+    () => (selectedId ? (workspace.blocks ?? []).filter((block) => block.noteId === selectedId) : undefined),
+    [workspace.blocks, selectedId],
+  );
   const applyAssistantProposal = (proposal: PageProposal, source: PageContext): boolean => {
     const current = notes.find(note => note.id === source.id);
     if (!current || selectedId !== source.id || current.content !== source.sourceContent) return false;
     const html = proposal.content.split(/\n{2,}/).map(paragraph => `<p>${paragraph.split('\n').map(line => line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;')).join('<br>')}</p>`).join('');
     const content = proposal.action === 'replace' ? html : `${current.content}${html}`;
-    updateNote(current.id, { content });
+    setWorkspace((previous) => ({
+      ...previous,
+      notes: previous.notes.map((note) =>
+        note.id === current.id
+          ? { ...note, content, updatedAt: new Date().toISOString() }
+          : note,
+      ),
+      ...(previous.blocks ? { blocks: previous.blocks.filter((b) => b.noteId !== current.id) } : {}),
+    }));
     return true;
   };
   const iconItem =
@@ -217,7 +242,7 @@ export default function App() {
       void (async () => {
         setLoadError('');
         notebook = await OfflineNotebook.open(user, async () => ({
-          version: 4, notes: [createNote(DEFAULT_NOTEBOOK_ID)], notebooks: [{ id: DEFAULT_NOTEBOOK_ID, name: DEFAULT_NOTEBOOK_NAME, description: '' }],
+          version: 5, notes: [createNote(DEFAULT_NOTEBOOK_ID)], notebooks: [{ id: DEFAULT_NOTEBOOK_ID, name: DEFAULT_NOTEBOOK_NAME, description: '' }], blocks: [], spreadsheets: [], charts: [],
         }), value => { if (!cancelled) setWorkspaceState(value); }, (status, message) => {
           if (!cancelled) { setSaveStatus(status); setSyncMessage(message ?? ''); }
         });
@@ -329,7 +354,7 @@ export default function App() {
             event.preventDefault();
             const { title, content } = selected;
             void import('../features/workspace/export/print-note')
-              .then(({ printNote }) => printNote(title, content))
+              .then(({ printNote }) => printNote(title, content, assetLookup))
               .catch((error: unknown) => {
                 window.alert(error instanceof Error ? error.message : t('note.exportPdfError'));
               });
@@ -390,6 +415,83 @@ export default function App() {
     }));
   };
 
+  const updateNoteBlocks = (
+    id: string,
+    noteBlocks: NoteBlock[],
+    cleanHtml: string,
+  ) => {
+    const now = new Date().toISOString();
+    const sheetRefs = new Set(
+      noteBlocks
+        .filter((b) => b.blockType === "spreadsheet")
+        .map((b) => String(b.props.refId ?? b.id)),
+    );
+    const chartRefs = new Set(
+      noteBlocks
+        .filter((b) => b.blockType === "chart")
+        .map((b) => String(b.props.refId ?? b.id)),
+    );
+    setWorkspace((previous) => {
+      const otherBlocks = (previous.blocks ?? []).filter((b) => b.noteId !== id);
+      const spreadsheets = (previous.spreadsheets ?? []).filter(
+        (s) => s.noteId !== id || sheetRefs.has(s.id),
+      );
+      const charts = (previous.charts ?? []).filter(
+        (c) => c.noteId !== id || chartRefs.has(c.id),
+      );
+      return {
+        ...previous,
+        version: 5,
+        notes: previous.notes.map((note) =>
+          note.id === id ? { ...note, content: cleanHtml, updatedAt: now } : note,
+        ),
+        blocks: [...otherBlocks, ...noteBlocks],
+        spreadsheets,
+        charts,
+      };
+    });
+  };
+
+  const saveBlockAsset = (
+    noteId: string,
+    kind: BlockKind,
+    assetId: string,
+    data: BlockData,
+  ) => {
+    const now = new Date().toISOString();
+    setWorkspace((previous) => {
+      if (kind === "spreadsheet" && !("series" in data)) {
+        const list = previous.spreadsheets ?? [];
+        const existing = list.find((s) => s.id === assetId);
+        const record = blockDataToSpreadsheet(assetId, noteId, data, now, existing?.createdAt);
+        const spreadsheets = existing
+          ? list.map((s) => (s.id === assetId ? record : s))
+          : [...list, record];
+        const blocks = (previous.blocks ?? []).map((b) =>
+          b.noteId === noteId && b.blockType === "spreadsheet" && b.props.refId === assetId
+            ? { ...b, plainText: data.title }
+            : b,
+        );
+        return { ...previous, version: 5, spreadsheets, blocks };
+      }
+      if (kind === "chart" && "series" in data) {
+        const list = previous.charts ?? [];
+        const existing = list.find((c) => c.id === assetId);
+        const record = blockDataToChart(assetId, noteId, data, now, existing?.createdAt);
+        const charts = existing
+          ? list.map((c) => (c.id === assetId ? record : c))
+          : [...list, record];
+        const blocks = (previous.blocks ?? []).map((b) =>
+          b.noteId === noteId && b.blockType === "chart" && b.props.refId === assetId
+            ? { ...b, plainText: data.title }
+            : b,
+        );
+        return { ...previous, version: 5, charts, blocks };
+      }
+      return previous;
+    });
+  };
+
   const relocateNote = (noteId: string, notebookId: string) => {
     setWorkspace(previous => moveNote(previous, noteId, notebookId));
     if (noteId === selectedId) setActiveNotebookId(notebookId);
@@ -402,7 +504,51 @@ export default function App() {
       content: source.content,
       ...(source.icon ? { icon: source.icon } : {}),
     };
-    setWorkspace(previous => ({ ...previous, notes: [copy, ...previous.notes] }));
+    setWorkspace(previous => {
+      const sheetIdMap = new Map<string, string>();
+      const chartIdMap = new Map<string, string>();
+      const clonedSheets = (previous.spreadsheets ?? [])
+        .filter(s => s.noteId === source.id)
+        .map(s => {
+          const nextId = crypto.randomUUID();
+          sheetIdMap.set(s.id, nextId);
+          return { ...s, id: nextId, noteId: copy.id, createdAt: copy.createdAt, updatedAt: copy.updatedAt };
+        });
+      const clonedCharts = (previous.charts ?? [])
+        .filter(c => c.noteId === source.id)
+        .map(c => {
+          const nextId = crypto.randomUUID();
+          chartIdMap.set(c.id, nextId);
+          return { ...c, id: nextId, noteId: copy.id, createdAt: copy.createdAt, updatedAt: copy.updatedAt };
+        });
+      const clonedBlocks = (previous.blocks ?? [])
+        .filter(b => b.noteId === source.id)
+        .map(b => {
+          const refId = typeof b.props.refId === 'string' ? b.props.refId : undefined;
+          const nextRef = b.blockType === 'spreadsheet' && refId
+            ? sheetIdMap.get(refId) ?? refId
+            : b.blockType === 'chart' && refId
+              ? chartIdMap.get(refId) ?? refId
+              : undefined;
+          return {
+            ...b,
+            id: crypto.randomUUID(),
+            noteId: copy.id,
+            ...(nextRef ? { props: { ...b.props, refId: nextRef } } : {}),
+          };
+        });
+      let content = copy.content;
+      for (const [oldId, nextId] of [...sheetIdMap, ...chartIdMap]) {
+        content = content.split(oldId).join(nextId);
+      }
+      return {
+        ...previous,
+        notes: [{ ...copy, content }, ...previous.notes],
+        ...(previous.blocks ? { blocks: [...previous.blocks, ...clonedBlocks] } : {}),
+        ...(previous.spreadsheets || clonedSheets.length ? { spreadsheets: [...(previous.spreadsheets ?? []), ...clonedSheets] } : {}),
+        ...(previous.charts || clonedCharts.length ? { charts: [...(previous.charts ?? []), ...clonedCharts] } : {}),
+      };
+    });
     setSelectedId(copy.id);
     setActiveNotebookId(copy.notebookId);
     setExplorerSelection({ kind: 'note', id: copy.id });
@@ -442,7 +588,7 @@ export default function App() {
     let content: string;
     try {
       const { exportNoteHTML } = await import('../features/workspace/export/block-export');
-      content = await exportNoteHTML(selected.content);
+      content = await exportNoteHTML(selected.content, assetLookup);
     }
     catch (error) { window.alert(error instanceof Error ? error.message : t('note.exportError')); return; }
     const blob = new Blob(
@@ -877,7 +1023,7 @@ export default function App() {
                   onClick={() => {
                     const { title, content } = selected;
                     void import('../features/workspace/export/print-note')
-                      .then(({ printNote }) => printNote(title, content))
+                      .then(({ printNote }) => printNote(title, content, assetLookup))
                       .catch((error: unknown) => {
                         window.alert(error instanceof Error ? error.message : t('note.exportPdfError'));
                       });
@@ -912,9 +1058,13 @@ export default function App() {
           <EditorErrorBoundary>
             <NoteEditor
               note={selected}
+              blocks={selectedBlocks}
+              assets={assetLookup}
               spacing={editorSpacing}
               checkBlockContent={(content) => checkBlockContentSize(workspace, selected.id, content)}
               onChange={(content) => updateNote(selected.id, { content })}
+              onBlocksChange={(noteBlocks, cleanHtml) => updateNoteBlocks(selected.id, noteBlocks, cleanHtml)}
+              onSaveAsset={(kind, assetId, data) => saveBlockAsset(selected.id, kind, assetId, data)}
               onTitleChange={(title) => updateNote(selected.id, { title })}
               toolbarPosition={
                 workspace.toolbarPosition ?? DEFAULT_TOOLBAR_POSITION
@@ -941,6 +1091,8 @@ export default function App() {
             <NotebookCover
               notebook={notebooks.find(book => book.id === activeNotebookId)!}
               notes={notes.filter(note => note.notebookId === activeNotebookId)}
+              blocks={workspace.blocks}
+              assets={assetLookup}
               allNotebooks={notebooks}
               allNotes={notes}
               onChange={changes => setWorkspace(previous => ({ ...previous, notebooks: previous.notebooks.map(book => book.id === activeNotebookId ? { ...book, ...changes } : book) }))}
@@ -1056,7 +1208,7 @@ export default function App() {
             key={user?.id ?? 'signed-out'}
             userId={user?.id ?? ''}
             chatgptVersion={chatgptVersion}
-            page={selected ? { id: selected.id, title: selected.title, content: cachedMarkdown(selected).slice(0, 16000), sourceContent: selected.content } : undefined}
+            page={selected ? { id: selected.id, title: selected.title, content: cachedMarkdown(selected, assetLookup).slice(0, 16000), sourceContent: selected.content } : undefined}
             onApplyProposal={applyAssistantProposal}
             open={chatOpen}
             onClose={() => setChatOpen(false)}

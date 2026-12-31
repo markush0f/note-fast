@@ -9,30 +9,49 @@ import { cachedMarkdown } from '../../features/workspace/export/note-markdown';
 import { migrateWorkspace, type Notebook, type Workspace } from '../../features/workspace/model/workspace';
 import { mergeWorkspaces, same } from '../../features/workspace/model/workspace-merge';
 import type { Note } from '../../features/workspace/model/notes';
+import {
+  extractAttachmentIdsFromBlocks,
+  type NoteBlock,
+  type StoredChart,
+  type StoredSpreadsheet,
+} from '../../features/workspace/model/blocks';
 
 export type DeltaSyncNote = Note & { contentMd: string };
 
 export interface WorkspaceDelta {
   notes?: DeltaSyncNote[];
   notebooks?: Notebook[];
+  blocks?: NoteBlock[];
+  spreadsheets?: StoredSpreadsheet[];
+  charts?: StoredChart[];
   deletedNoteIds?: string[];
   deletedNotebookIds?: string[];
+  deletedBlockIds?: string[];
+  deletedSpreadsheetIds?: string[];
+  deletedChartIds?: string[];
   settings?: {
     theme?: Workspace['theme'];
     editorSpacing?: Workspace['editorSpacing'];
     toolbarPosition?: Workspace['toolbarPosition'];
+    language?: Workspace['language'];
   };
 }
 
 export function computeWorkspaceDelta(previous: Workspace | undefined, next: Workspace): WorkspaceDelta {
   const prevNotes = new Map((previous?.notes ?? []).map(n => [n.id, n]));
   const nextNoteIds = new Set(next.notes.map(n => n.id));
+  const nextBlockNoteIds = new Set((next.blocks ?? []).map(b => b.noteId));
+
   const changedNotes: DeltaSyncNote[] = next.notes
     .filter(note => {
       const old = prevNotes.get(note.id);
       return !old || !same(old, note);
     })
-    .map(note => ({ ...note, contentMd: cachedMarkdown(note) }));
+    .map(note => ({
+      ...note,
+      // When blocks are sent for this note, skip duplicating heavy HTML/MD in user_note.
+      ...(nextBlockNoteIds.has(note.id) ? { content: '', contentMd: '' } : { contentMd: cachedMarkdown(note) }),
+    }));
   const deletedNoteIds = (previous?.notes ?? []).filter(n => !nextNoteIds.has(n.id)).map(n => n.id);
 
   const prevBooks = new Map((previous?.notebooks ?? []).map(b => [b.id, b]));
@@ -43,21 +62,56 @@ export function computeWorkspaceDelta(previous: Workspace | undefined, next: Wor
   });
   const deletedNotebookIds = (previous?.notebooks ?? []).filter(b => !nextBookIds.has(b.id)).map(b => b.id);
 
+  const prevBlocks = new Map((previous?.blocks ?? []).map(b => [b.id, b]));
+  const nextBlocks = next.blocks ?? [];
+  const nextBlockIds = new Set(nextBlocks.map(b => b.id));
+  const changedBlocks = nextBlocks.filter(block => {
+    const old = prevBlocks.get(block.id);
+    return !old || !same(old, block);
+  });
+  const deletedBlockIds = (previous?.blocks ?? []).filter(b => !nextBlockIds.has(b.id) && nextNoteIds.has(b.noteId)).map(b => b.id);
+
+  const prevSheets = new Map((previous?.spreadsheets ?? []).map(s => [s.id, s]));
+  const nextSheets = next.spreadsheets ?? [];
+  const nextSheetIds = new Set(nextSheets.map(s => s.id));
+  const changedSheets = nextSheets.filter(sheet => {
+    const old = prevSheets.get(sheet.id);
+    return !old || !same(old, sheet);
+  });
+  const deletedSpreadsheetIds = (previous?.spreadsheets ?? []).filter(s => !nextSheetIds.has(s.id) && nextNoteIds.has(s.noteId)).map(s => s.id);
+
+  const prevCharts = new Map((previous?.charts ?? []).map(c => [c.id, c]));
+  const nextCharts = next.charts ?? [];
+  const nextChartIds = new Set(nextCharts.map(c => c.id));
+  const changedCharts = nextCharts.filter(chart => {
+    const old = prevCharts.get(chart.id);
+    return !old || !same(old, chart);
+  });
+  const deletedChartIds = (previous?.charts ?? []).filter(c => !nextChartIds.has(c.id) && nextNoteIds.has(c.noteId)).map(c => c.id);
+
   const settingsChanged = !previous
     || previous.theme !== next.theme
     || previous.editorSpacing !== next.editorSpacing
+    || previous.language !== next.language
     || !same(previous.toolbarPosition, next.toolbarPosition);
 
   return {
     ...(changedNotes.length ? { notes: changedNotes } : {}),
     ...(changedBooks.length ? { notebooks: changedBooks } : {}),
+    ...(changedBlocks.length ? { blocks: changedBlocks } : {}),
+    ...(changedSheets.length ? { spreadsheets: changedSheets } : {}),
+    ...(changedCharts.length ? { charts: changedCharts } : {}),
     ...(deletedNoteIds.length ? { deletedNoteIds } : {}),
     ...(deletedNotebookIds.length ? { deletedNotebookIds } : {}),
+    ...(deletedBlockIds.length ? { deletedBlockIds } : {}),
+    ...(deletedSpreadsheetIds.length ? { deletedSpreadsheetIds } : {}),
+    ...(deletedChartIds.length ? { deletedChartIds } : {}),
     ...(settingsChanged ? {
       settings: {
         ...(next.theme ? { theme: next.theme } : {}),
         ...(next.editorSpacing ? { editorSpacing: next.editorSpacing } : {}),
         ...(next.toolbarPosition ? { toolbarPosition: next.toolbarPosition } : {}),
+        ...(next.language ? { language: next.language } : {}),
       },
     } : {}),
   };
@@ -66,7 +120,7 @@ export function computeWorkspaceDelta(previous: Workspace | undefined, next: Wor
 export interface OfflineUser { id: string; name: string; email: string; }
 interface RecordState { workspace: Workspace; base: Workspace; revision: number; }
 export type SyncStatus = 'saving' | 'saved' | 'offline' | 'syncing' | 'attachments' | 'error';
-const EMPTY: Workspace = { version: 4, notes: [], notebooks: [] };
+const EMPTY: Workspace = { version: 5, notes: [], notebooks: [], blocks: [], spreadsheets: [], charts: [] };
 export async function rememberUser(user: OfflineUser) { await dbPut('state', 'active-user', user); await dbDelete('state', 'pending-signout'); }
 export async function forgetUser(offline = false) { if (offline) await dbPut('state', 'pending-signout', true); await dbDelete('state', 'active-user'); }
 export async function hasPendingSignout() { return dbGet<boolean>('state', 'pending-signout'); }
@@ -98,29 +152,28 @@ export class OfflineNotebook {
   private constructor(
     readonly user: OfflineUser,
     state: RecordState,
-    private changed: (workspace: Workspace) => void,
-    private status: (status: SyncStatus, message?: string) => void,
+    private readonly changed: (workspace: Workspace) => void,
+    private readonly status: (status: SyncStatus, message?: string) => void,
   ) { this.state = state; }
 
-  static async open(user: OfflineUser, fallback: () => Promise<Workspace>, changed: (workspace: Workspace) => void, status: (status: SyncStatus, message?: string) => void): Promise<OfflineNotebook> {
+  static async open(
+    user: OfflineUser,
+    fallback: () => Promise<Workspace>,
+    changed: (workspace: Workspace) => void,
+    status: (status: SyncStatus, message?: string) => void,
+  ): Promise<OfflineNotebook> {
     let release = () => {};
     if (navigator.locks) {
-      const held = new Promise<void>(resolve => { release = resolve; });
-      await new Promise<void>((resolve, reject) => {
-        void navigator.locks.request(`ntbk-edit:${user.id}`, { ifAvailable: true }, async lock => {
-          if (!lock) { reject(new Error('El cuaderno ya está abierto en otra pestaña. Ciérrala antes de editar aquí.')); return; }
-          resolve(); await held;
-        }).catch(reject);
+      await new Promise<void>(resolve => {
+        void navigator.locks.request(`ntbk-account-${user.id}`, { mode: 'exclusive' }, () => new Promise<void>(done => { release = done; resolve(); }));
       });
-    } else if (!isTauri()) {
-      throw new Error('Este navegador no admite el bloqueo seguro del cuaderno. Usa una versión reciente de Chrome, Edge, Firefox o Safari.');
     }
     try {
       let stored = await dbGet<RecordState>('state', `workspace:${user.id}`);
       if (stored) {
         const workspace = migrateWorkspace(stored.workspace);
         const base = migrateWorkspace(stored.base);
-        if (!workspace || !base) throw new Error('La copia local no es válida. No se ha sobrescrito.');
+        if (!workspace || !base) throw new Error('Los datos locales están dañados o son de una versión incompatible. Usa otro navegador o borra los datos del sitio tras comprobar que tu cuenta está sincronizada.');
         stored = { ...stored, workspace, base };
       } else {
         const remote = await remoteState(user.id);
@@ -132,11 +185,14 @@ export class OfflineNotebook {
           return record;
         };
         stored = !remote.workspace && navigator.locks
-          ? await navigator.locks.request('ntbk-legacy-import', initialize)
+          ? await navigator.locks.request('ntbk-legacy-import', { mode: 'exclusive' }, initialize)
           : await initialize();
       }
       const notebook = new OfflineNotebook(user, stored, changed, status);
       notebook.release = release;
+      if (isTauri()) {
+        for (const note of stored.workspace.notes) void syncNoteFts(note).catch(() => {});
+      }
       return notebook;
     } catch (error) { release(); throw error; }
   }
@@ -144,8 +200,9 @@ export class OfflineNotebook {
   get workspace() { return this.state.workspace; }
   get localWritesPending() { return this.generation !== this.persisted; }
   get pending() { return this.localWritesPending || !same(this.state.workspace, this.state.base); }
+  get error() { return this.lastError; }
   private persist(): Promise<void> {
-    ++this.generation;
+    this.generation++;
     if (!this.writing) {
       this.writing = true;
       this.writes = this.writeLatest();
@@ -176,8 +233,13 @@ export class OfflineNotebook {
     await this.queueHistory(() => saveNoteVersion(this.user.id, before, new Set(this.state.workspace.notes.map(note => note.id))));
     if (this.stopped || !this.state.workspace.notes.includes(before)) throw new Error('La nota cambió. Vuelve a abrir el historial.');
     this.lastCheckpoint.set(before.id, Date.now());
-    this.update(workspace => ({ ...workspace, notes: workspace.notes.map(note => note === before
-      ? { ...note, title: version.title, content: version.content, updatedAt: new Date().toISOString() } : note) }));
+    this.update(workspace => ({
+      ...workspace,
+      notes: workspace.notes.map(note => note === before
+        ? { ...note, title: version.title, content: version.content, updatedAt: new Date().toISOString() } : note),
+      // Remove stale normalized blocks for the restored note so server/editor regenerates them from the restored content.
+      ...(workspace.blocks ? { blocks: workspace.blocks.filter(b => b.noteId !== before.id) } : {}),
+    }));
     await this.flush();
   }
   update(action: Workspace | ((previous: Workspace) => Workspace)) {
@@ -258,8 +320,14 @@ export class OfflineNotebook {
         await this.persist();
         this.changed(this.state.workspace);
         let attachmentError = '';
-        try { await syncAttachments(merged.notes.map(note => note.content).join(''), this.user.id); }
-        catch (error) { attachmentError = error instanceof Error ? error.message : 'No se pudieron sincronizar los adjuntos.'; }
+        try {
+          const blockAttachmentMarkup = extractAttachmentIdsFromBlocks(merged.blocks ?? [])
+            .map(id => `<div data-attachment-id="${id}"></div>`)
+            .join('');
+          await syncAttachments(merged.notes.map(note => note.content).join('') + blockAttachmentMarkup, this.user.id);
+        } catch (error) {
+          attachmentError = error instanceof Error ? error.message : 'No se pudieron sincronizar los adjuntos.';
+        }
         if (this.stopped) return;
         if (this.pending) continue;
         this.lastError = '';

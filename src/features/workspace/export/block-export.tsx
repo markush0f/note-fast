@@ -4,7 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { DataTable } from '../../editor/blocks/BlockPreview';
 import { ChartGraphic } from '../../editor/blocks/ChartGraphic';
-import { readBlock, type ChartBlockData } from '../../editor/blocks/note-blocks';
+import { type ChartBlockData } from '../../editor/blocks/note-blocks';
+import { resolveBlockData, type BlockAssetLookup } from '../model/blocks';
 
 async function chartSVG(data: ChartBlockData): Promise<string> {
   // Recharts 3 computes its SVG after mount; server rendering produces an empty wrapper.
@@ -24,10 +25,15 @@ async function chartSVG(data: ChartBlockData): Promise<string> {
   } finally { root.unmount(); host.remove(); }
 }
 
-export async function exportNoteHTML(html: string): Promise<string> {
+export async function exportNoteHTML(html: string, assets?: BlockAssetLookup): Promise<string> {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   for (const element of doc.querySelectorAll('[data-ntbk-block]')) {
-    const data = readBlock(element.getAttribute('data-ntbk-block'), element.getAttribute('data-ntbk-payload'));
+    const data = resolveBlockData(
+      element.getAttribute('data-ntbk-block'),
+      element.getAttribute('data-block-id'),
+      element.getAttribute('data-ntbk-payload'),
+      assets,
+    );
     const section = doc.createElement('section');
     if (!data) section.textContent = 'Bloque no compatible. Consulta la copia JSON para conservar sus datos.';
     else {

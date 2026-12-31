@@ -8,6 +8,7 @@ import {
   spreadsheetMiniRows,
   type NoteInsight,
 } from '../model/note-insights';
+import type { BlockAssetLookup, NoteBlock } from '../model/blocks';
 import ItemIcon from '../icons/ItemIcon';
 import IconPicker from '../icons/IconPicker';
 import {
@@ -189,6 +190,8 @@ type IndexFilter = 'all' | 'data' | 'tasks';
 interface Props {
   notebook: Notebook;
   notes: Note[];
+  blocks?: NoteBlock[];
+  assets?: BlockAssetLookup;
   allNotebooks?: Notebook[];
   allNotes?: Note[];
   onChange: (changes: Partial<Pick<Notebook, 'name' | 'description' | 'icon'>>) => void;
@@ -201,6 +204,8 @@ interface Props {
 export default function NotebookCover({
   notebook,
   notes,
+  blocks,
+  assets,
   allNotebooks,
   allNotes,
   onChange,
@@ -236,11 +241,21 @@ export default function NotebookCover({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  const blocksByNote = useMemo(() => {
+    const map = new Map<string, NoteBlock[]>();
+    for (const block of blocks ?? []) {
+      const list = map.get(block.noteId) ?? [];
+      list.push(block);
+      map.set(block.noteId, list);
+    }
+    return map;
+  }, [blocks]);
+
   const enriched = useMemo(() => {
     return [...notes]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map(note => ({ note, insight: extractNoteInsight(note) }));
-  }, [notes]);
+      .map(note => ({ note, insight: extractNoteInsight(note, { blocks: blocksByNote.get(note.id), assets }) }));
+  }, [notes, blocksByNote, assets]);
 
   const lead = enriched[0];
   const secondaryRecent = enriched.slice(1, 3);

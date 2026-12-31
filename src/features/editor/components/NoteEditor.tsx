@@ -1,9 +1,11 @@
 import { lazy, Suspense, useState, useRef, useEffect } from "react";
 import { EditorState } from "@tiptap/pm/state";
 import { AttachmentNode } from '../extensions/attachment-extension';
+import { BlockId } from '../extensions/block-id-extension';
 import { FILE_ACCEPT, storeAttachment } from '../../../infrastructure/storage/attachments';
-import { ChartBlock, SpreadsheetBlock, BlockPaste, EDIT_BLOCK_EVENT, prepareBlockChange, type EditBlockDetail } from '../extensions/note-block-extension';
+import { BlockAssetContext, ChartBlock, SpreadsheetBlock, BlockPaste, EDIT_BLOCK_EVENT, prepareBlockChange, type EditBlockDetail } from '../extensions/note-block-extension';
 import { BLOCK_LIMIT, byteSize, newChart, newSpreadsheet, type BlockData, type BlockKind } from '../blocks/note-blocks';
+import { blocksToTipTapDoc, tiptapDocToBlocks, type BlockAssetLookup, type JsonNode, type NoteBlock } from '../../workspace/model/blocks';
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -44,8 +46,12 @@ const editorClasses = [
 
 interface Props {
   note: Note;
+  blocks?: NoteBlock[];
+  assets?: BlockAssetLookup;
   spacing?: EditorSpacing;
   onChange: (content: string) => void;
+  onBlocksChange?: (blocks: NoteBlock[], cleanHtml: string) => void;
+  onSaveAsset?: (kind: BlockKind, id: string, data: BlockData) => void;
   onTitleChange: (title: string) => void;
   toolbarPosition: ToolbarPlacement;
   onToolbarPositionChange: (position: ToolbarPlacement) => void;
@@ -56,8 +62,12 @@ interface Props {
 
 export default function NoteEditor({
   note,
+  blocks,
+  assets,
   spacing = DEFAULT_EDITOR_SPACING,
   onChange,
+  onBlocksChange,
+  onSaveAsset,
   onTitleChange,
   toolbarPosition,
   onToolbarPositionChange,
@@ -82,6 +92,9 @@ export default function NoteEditor({
   const dismissedSlashFromRef = useRef<number | null>(null);
   const openRef = useRef(onOpenNote);
   const onChangeRef = useRef(onChange);
+  const onBlocksChangeRef = useRef(onBlocksChange);
+  const assetsRef = useRef(assets);
+  const noteIdRef = useRef(note.id);
   const loadedNoteIdRef = useRef(note.id);
   const suggestionRef = useRef(suggestion);
   const matchesRef = useRef<Note[]>([]);
@@ -93,6 +106,9 @@ export default function NoteEditor({
   const executeSlashRef = useRef<(item: SlashCommandItem) => void>(() => undefined);
   openRef.current = onOpenNote;
   onChangeRef.current = onChange;
+  onBlocksChangeRef.current = onBlocksChange;
+  assetsRef.current = assets;
+  noteIdRef.current = note.id;
   suggestionRef.current = suggestion;
   indexRef.current = linkIndex;
   slashSuggestionRef.current = slashSuggestion;
@@ -140,12 +156,21 @@ export default function NoteEditor({
       SpreadsheetBlock,
       AttachmentNode,
       BlockPaste,
+      BlockId,
       TextStyle,
       FontSize,
       Color,
     ],
-    content: note.content,
-    onUpdate: ({ editor }) => onChangeRef.current(editor.getHTML()),
+    content: blocks?.length ? blocksToTipTapDoc(blocks) : note.content,
+    onUpdate: ({ editor }) => {
+      const html = editor.getHTML();
+      if (onBlocksChangeRef.current) {
+        const nextBlocks = tiptapDocToBlocks(noteIdRef.current, editor.getJSON() as JsonNode, assetsRef.current);
+        onBlocksChangeRef.current(nextBlocks, html);
+      } else {
+        onChangeRef.current(html);
+      }
+    },
     editorProps: {
       attributes: {
         class: editorClasses,
@@ -265,7 +290,7 @@ export default function NoteEditor({
       dismissedSlashFromRef.current = null;
       setSlashSuggestion(null);
       setSlashIndex(0);
-      editor.commands.setContent(note.content, { emitUpdate: false });
+      editor.commands.setContent(blocks?.length ? blocksToTipTapDoc(blocks) : note.content, { emitUpdate: false });
       // Reset ProseMirror plugin state (including undo/redo history) for the newly opened note.
       editor.view.updateState(EditorState.create({
         doc: editor.state.doc,
@@ -274,10 +299,10 @@ export default function NoteEditor({
       boundaryRef.current?.querySelector('[data-document-scroll]')?.scrollTo?.({ top: 0 });
       return;
     }
-    if (editor.getHTML() !== note.content) {
+    if (!blocks?.length && editor.getHTML() !== note.content) {
       editor.commands.setContent(note.content, { emitUpdate: false });
     }
-  }, [editor, note.id, note.content]);
+  }, [editor, note.id, note.content, blocks]);
   attachRef.current = (files) => {
     if (!editor || attaching) return;
     setAttaching(true); setFileError('');
@@ -303,9 +328,15 @@ export default function NoteEditor({
     if (!editor || !draft) return t('editor.editorMissing');
     if (byteSize(JSON.stringify(data)) > BLOCK_LIMIT) return t('editor.blockLimit');
     try {
-      const { transaction, html } = prepareBlockChange(editor, draft.kind, data, draft.id);
-      const error = checkBlockContent(html);
+      const normalized = Boolean(onSaveAsset);
+      const assetId = draft.id ?? crypto.randomUUID();
+      const { transaction, html } = prepareBlockChange(editor, draft.kind, data, draft.id, {
+        normalized,
+        nextId: assetId,
+      });
+      const error = normalized ? null : checkBlockContent(html);
       if (error) return error;
+      onSaveAsset?.(draft.kind, assetId, data);
       editor.view.dispatch(transaction);
       return null;
     } catch (error) { return error instanceof Error ? error.message : t('editor.blockApplyError'); }
@@ -447,7 +478,9 @@ export default function NoteEditor({
             onFocus={() => setWriting(true)}
             onBlur={() => setWriting(false)}
           />
-          <EditorContent editor={editor} data-editor-spacing={spacing} className="mt-6" />
+          <BlockAssetContext.Provider value={assets}>
+            <EditorContent editor={editor} data-editor-spacing={spacing} className="mt-6" />
+          </BlockAssetContext.Provider>
           {suggestion && (
             <NoteLinkMenu
               editor={editor}
