@@ -9,6 +9,7 @@ import EditorToolbar from "./EditorToolbar";
 import { Drag } from "../../../shared/ui/icons";
 import { useToolbarDrag } from "./useToolbarDrag";
 import Tooltip from "../../../shared/ui/Tooltip";
+import { useI18n } from "../../../shared/i18n";
 
 interface Props {
   editor: Editor;
@@ -29,6 +30,7 @@ export default function FloatingToolbar({
   onInsertTable,
   onInsertAttachment,
 }: Props) {
+  const { t } = useI18n();
   const instructions = useId();
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 650px)').matches ?? false);
   useLayoutEffect(() => {
@@ -127,14 +129,14 @@ export default function FloatingToolbar({
         dragHandle={mobile ? null : (
           <>
             <Tooltip
-              label="Mover barra de herramientas"
-              shortcut="Flechas · Shift para pasos mayores"
+              label={t("toolbar.dragLabel")}
+              shortcut={t("toolbar.dragShortcut")}
               disabled={Boolean(preview)}
             >
               <button
                 type="button"
                 {...handleProps}
-                aria-label="Arrastrar barra de herramientas"
+                aria-label={t("toolbar.dragAria")}
                 aria-describedby={instructions}
                 className="inline-flex size-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-full text-muted hover:bg-hover active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-strong"
                 onKeyDown={(event) => {
@@ -161,9 +163,7 @@ export default function FloatingToolbar({
               </button>
             </Tooltip>
             <span id={instructions} className="sr-only">
-              Arrastra para colocar la barra en cualquier punto del editor. Usa
-              las flechas para moverla con el teclado y Escape para cancelar un
-              arrastre.
+              {t("toolbar.dragInstructions")}
             </span>
           </>
         )}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, Refresh, SendDiagonal, Sparks, Xmark } from '../../../shared/ui/icons';
 import { Button } from '../../../shared/ui/ui';
+import { useI18n } from '../../../shared/i18n';
 import { listModels, sendChat, type ChatMessage, type ModelDetails, type PageContext, type PageProposal } from '../api/ai';
 
 const providers = [
@@ -17,12 +18,6 @@ function providerFor(model: string) {
   return separator === -1 ? 'ollama' : model.slice(0, separator);
 }
 
-const suggestions = [
-  'Ayúdame a ordenar mis ideas',
-  'Prepara una plantilla para un proyecto',
-  '¿Cómo puedo organizar mis tareas?',
-];
-
 interface ChatPanelProps {
   open: boolean;
   userId: string;
@@ -33,6 +28,7 @@ interface ChatPanelProps {
 }
 
 export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyProposal, onClose }: ChatPanelProps) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [models, setModels] = useState<string[]>([]);
@@ -99,10 +95,10 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
     }).catch((cause: unknown) => {
       if (controller.signal.aborted) return;
       setModels([]);
-      setModelsError(cause instanceof Error ? cause.message : 'No se pudieron cargar los modelos.');
+      setModelsError(cause instanceof Error ? cause.message : t('chat.modelsError'));
     }).finally(() => { if (!controller.signal.aborted) setLoadingModels(false); });
     return () => controller.abort();
-  }, [open, userId, refresh, chatgptVersion]);
+  }, [open, userId, refresh, chatgptVersion, t]);
 
   useEffect(() => () => { requestRef.current?.abort(); requestRef.current = null; }, []);
   useEffect(() => {
@@ -114,7 +110,7 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
     const text = draft.trim();
     if (!text || !model || !userId || loadingModels || !models.includes(model) || requestRef.current) return;
     if (messages.length >= 20 || messages.reduce((size, message) => size + message.content.length, text.length) > 64000) {
-      setError('La conversación es demasiado larga. Inicia una conversación nueva.');
+      setError(t('chat.tooLong'));
       return;
     }
     const controller = new AbortController();
@@ -136,11 +132,13 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
       if (requestRef.current !== controller) return;
       setMessages(messages);
       setDraft(text);
-      setError(controller.signal.aborted ? 'Respuesta detenida. Puedes volver a enviar el mensaje.' : cause instanceof Error ? cause.message : 'No se pudo obtener una respuesta.');
+      setError(controller.signal.aborted ? t('chat.aborted') : cause instanceof Error ? cause.message : t('chat.replyError'));
     } finally {
       if (requestRef.current === controller) { requestRef.current = null; setBusy(false); }
     }
   };
+
+  const localizedSuggestions = [t('chat.suggestion1'), t('chat.suggestion2'), t('chat.suggestion3')];
 
   return (
     <div className={`chat-slot ${open ? 'is-open' : ''}`} inert={!open} aria-hidden={!open}>
@@ -154,15 +152,15 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
       >
         <header className="flex min-h-16 shrink-0 items-center gap-2.5 border-b border-line px-5">
           <Sparks size={18} className="text-secondary" />
-          <h2 id="chat-title" className="text-[13px] font-semibold">Asistente</h2>
-          <Button variant="icon" className="ml-auto" title="Nueva conversación" aria-label="Nueva conversación" disabled={busy || !messages.length} onClick={() => { setMessages([]); setDraft(''); setError(''); setProposal(null); setProposalNotice(''); inputRef.current?.focus(); }}>
+          <h2 id="chat-title" className="text-[13px] font-semibold">{t('chat.title')}</h2>
+          <Button variant="icon" className="ml-auto" title={t('chat.newConversation')} aria-label={t('chat.newConversation')} disabled={busy || !messages.length} onClick={() => { setMessages([]); setDraft(''); setError(''); setProposal(null); setProposalNotice(''); inputRef.current?.focus(); }}>
             <Plus size={18} />
           </Button>
-          <Button variant="icon" title="Ocultar chat" aria-label="Ocultar chat" onClick={onClose}><Xmark size={18} /></Button>
+          <Button variant="icon" title={t('chat.hide')} aria-label={t('chat.hide')} onClick={onClose}><Xmark size={18} /></Button>
         </header>
 
         <div className="shrink-0 border-b border-line px-4 py-3">
-          <label htmlFor="chat-model" className="mb-1.5 block text-[11px] text-muted">Proveedor y modelo</label>
+          <label htmlFor="chat-model" className="mb-1.5 block text-[11px] text-muted">{t('chat.providerModel')}</label>
           <div className="flex items-center gap-2">
             <select id="chat-model" value={models.includes(model) ? model : ''} disabled={busy || loadingModels || !models.length} onChange={event => {
               const nextModel = event.target.value;
@@ -175,7 +173,7 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
               setModel(nextModel);
               setError('');
             }} className="min-w-0 flex-1 rounded border border-line bg-surface px-2 py-2 text-xs text-ink outline-none focus-visible:border-strong disabled:opacity-50">
-              <option value="" disabled>{loadingModels ? 'Buscando modelos…' : models.length ? 'Elige un modelo' : 'Sin modelos disponibles'}</option>
+              <option value="" disabled>{loadingModels ? t('chat.loadingModels') : models.length ? t('chat.chooseModel') : t('chat.noModels')}</option>
               {providers.map(([id, label]) => {
                 const group = models.filter(name => providerFor(name) === id);
                 return group.length > 0 && <optgroup key={id} label={label}>
@@ -183,62 +181,62 @@ export default function ChatPanel({ open, userId, page, chatgptVersion, onApplyP
                 </optgroup>;
               })}
             </select>
-            <Button variant="icon" aria-label="Actualizar modelos" title="Actualizar modelos" disabled={loadingModels || busy} onClick={() => setRefresh(value => value + 1)}><Refresh size={16} className={loadingModels ? 'animate-spin motion-reduce:animate-none' : ''} /></Button>
+            <Button variant="icon" aria-label={t('chat.refreshModels')} title={t('chat.refreshModels')} disabled={loadingModels || busy} onClick={() => setRefresh(value => value + 1)}><Refresh size={16} className={loadingModels ? 'animate-spin motion-reduce:animate-none' : ''} /></Button>
           </div>
-          {catalogDetails.chatgptUnavailable && <p role="status" className="mt-2 text-xs text-muted">No se pudieron cargar los modelos de ChatGPT. Revisa la conexión en Ajustes o actualiza la lista.</p>}
+          {catalogDetails.chatgptUnavailable && <p role="status" className="mt-2 text-xs text-muted">{t('chat.chatgptUnavailable')}</p>}
           {modelsError && <p role="alert" className="mt-2 text-xs leading-relaxed text-danger">{modelsError}</p>}
-          {!loadingModels && !modelsError && !hasLocalModels && import.meta.env.MODE !== 'demo' && <p className="mt-2 text-xs leading-relaxed text-muted">Si quieres usar Ollama, comprueba que esté iniciado y que tenga un modelo instalado (<code>ollama pull llama3.2</code>).</p>}
+          {!loadingModels && !modelsError && !hasLocalModels && import.meta.env.MODE !== 'demo' && <p className="mt-2 text-xs leading-relaxed text-muted">{t('chat.ollamaHint')} (<code>ollama pull llama3.2</code>).</p>}
           {isCloud && page && <label className="mt-3 flex items-center gap-2 text-xs text-secondary">
             <input type="checkbox" checked={sharePage} disabled={busy} onChange={event => setSharedPageId(event.target.checked ? page.id : undefined)} />
-            Incluir la página actual al enviar
+            {t('chat.includePage')}
           </label>}
         </div>
 
         <div ref={conversationRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-6">
           {!messages.length ? <div className="my-auto py-8">
             <div className="mb-5 flex size-11 items-center justify-center rounded-xl border border-line bg-surface text-secondary"><Sparks size={23} /></div>
-            <h3 className="text-lg font-medium tracking-tight">Tus ideas, en conversación</h3>
-            <div className="mt-7 flex flex-col gap-2" aria-label="Sugerencias para empezar">
-              {suggestions.map(suggestion => <button key={suggestion} type="button" className="cursor-pointer rounded-lg border border-line bg-surface px-3.5 py-3 text-left text-xs leading-relaxed text-secondary transition-colors hover:border-strong hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong" onClick={() => { setDraft(suggestion); inputRef.current?.focus(); }}>{suggestion}</button>)}
+            <h3 className="text-lg font-medium tracking-tight">{t('chat.heroTitle')}</h3>
+            <div className="mt-7 flex flex-col gap-2" aria-label={t('chat.suggestionsAria')}>
+              {localizedSuggestions.map(suggestion => <button key={suggestion} type="button" className="cursor-pointer rounded-lg border border-line bg-surface px-3.5 py-3 text-left text-xs leading-relaxed text-secondary transition-colors hover:border-strong hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong" onClick={() => { setDraft(suggestion); inputRef.current?.focus(); }}>{suggestion}</button>)}
             </div>
-          </div> : <div role="log" aria-label="Conversación con el asistente" aria-live="polite" className="flex flex-col gap-5">
+          </div> : <div role="log" aria-label={t('chat.conversationAria')} aria-live="polite" className="flex flex-col gap-5">
             {messages.map((message, index) => <div key={index} className={message.role === 'user' ? 'ml-5 rounded-xl bg-selection px-3.5 py-3' : 'pr-2'}>
-              <p className="mb-1.5 text-[10px] font-medium text-muted">{message.role === 'user' ? 'Tú' : 'Asistente'}</p>
+              <p className="mb-1.5 text-[10px] font-medium text-muted">{message.role === 'user' ? t('chat.you') : t('chat.title')}</p>
               <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-ink [overflow-wrap:anywhere]">{message.content}</p>
             </div>)}
           </div>}
-          {proposal && <section aria-label="Propuesta para la página" className="mt-6 rounded-xl border border-line bg-surface p-4">
-            <p className="text-xs font-semibold text-ink">Propuesta para «{proposal.page.title || 'Sin título'}»</p>
+          {proposal && <section aria-label={t('chat.proposalAria')} className="mt-6 rounded-xl border border-line bg-surface p-4">
+            <p className="text-xs font-semibold text-ink">{t('chat.proposalFor', { title: proposal.page.title || t('common.untitled') })}</p>
             <p className="mt-1 text-xs leading-relaxed text-muted">{proposal.value.reason}</p>
             <p className="mt-3 max-h-44 overflow-y-auto whitespace-pre-wrap rounded border border-line bg-subtle p-3 text-xs leading-relaxed text-secondary">{proposal.value.content}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button variant="primary" disabled={busy} onClick={() => {
                 const accepted = onApplyProposal(proposal.value, proposal.page);
-                setProposalNotice(accepted ? 'Propuesta aplicada y guardada.' : 'La página cambió o ya no está abierta. Genera una propuesta nueva para evitar sobrescribir tus cambios.');
+                setProposalNotice(accepted ? t('chat.proposalApplied') : t('chat.proposalStale'));
                 setProposal(null);
-              }}>Aplicar propuesta</Button>
-              <Button variant="secondary" disabled={busy} onClick={() => { setProposal(null); setProposalNotice('Propuesta descartada.'); }}>Descartar</Button>
+              }}>{t('chat.applyProposal')}</Button>
+              <Button variant="secondary" disabled={busy} onClick={() => { setProposal(null); setProposalNotice(t('chat.proposalDiscarded')); }}>{t('chat.discardProposal')}</Button>
             </div>
           </section>}
           {proposalNotice && <p role="status" className="mt-3 text-xs leading-relaxed text-muted">{proposalNotice}</p>}
-          {busy && <p role="status" className="mt-5 flex items-center gap-2 text-xs text-muted"><Refresh size={13} className="animate-spin motion-reduce:animate-none" />Generando respuesta…</p>}
+          {busy && <p role="status" className="mt-5 flex items-center gap-2 text-xs text-muted"><Refresh size={13} className="animate-spin motion-reduce:animate-none" />{t('chat.generating')}</p>}
         </div>
 
         <div className="shrink-0 px-4 pb-4">
           {error && <p role="alert" className="mb-3 text-xs leading-relaxed text-danger">{error}</p>}
           <form onSubmit={event => { event.preventDefault(); void send(); }} className="rounded-xl border border-line bg-surface p-3 focus-within:border-strong">
-            <textarea ref={inputRef} aria-label="Mensaje para el asistente" aria-describedby="chat-notice" placeholder="Pregunta o comparte una idea…" value={draft} maxLength={16000} disabled={busy} onChange={event => setDraft(event.target.value)} rows={3}
+            <textarea ref={inputRef} aria-label={t('chat.inputAria')} aria-describedby="chat-notice" placeholder={t('chat.inputPlaceholder')} value={draft} maxLength={16000} disabled={busy} onChange={event => setDraft(event.target.value)} rows={3}
               onKeyDown={event => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
               }}
               className="block max-h-40 min-h-20 w-full resize-none bg-transparent text-[13px] leading-relaxed text-ink outline-none placeholder:text-faint disabled:opacity-50" />
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-[10px] text-muted">Enter para enviar · Mayús+Enter para saltar</span>
-              {busy ? <Button variant="secondary" className="!px-2 !py-2" onClick={() => requestRef.current?.abort()}>Detener</Button> :
-                <Button type="submit" variant="primary" className="!rounded-lg !p-2" disabled={!draft.trim() || !model || !models.includes(model) || loadingModels || !userId} aria-label="Enviar mensaje" title="Enviar mensaje"><SendDiagonal size={16} /></Button>}
+              <span className="text-[10px] text-muted">{t('chat.inputHint')}</span>
+              {busy ? <Button variant="secondary" className="!px-2 !py-2" onClick={() => requestRef.current?.abort()}>{t('chat.stop')}</Button> :
+                <Button type="submit" variant="primary" className="!rounded-lg !p-2" disabled={!draft.trim() || !model || !models.includes(model) || loadingModels || !userId} aria-label={t('chat.send')} title={t('chat.send')}><SendDiagonal size={16} /></Button>}
             </div>
           </form>
-          <p id="chat-notice" className="mt-2.5 text-center text-[10px] leading-relaxed text-muted">{isDemo ? 'Las respuestas de la demo son simuladas.' : isCloud ? `Los mensajes se envían a ${providerName}.` : 'El asistente usa Ollama.'} {sharePage && (isDemo ? 'Los cambios requieren tu confirmación.' : 'Solo se comparte esta página. Los cambios requieren tu confirmación.')} El historial se borra al cambiar de proveedor o recargar.</p>
+          <p id="chat-notice" className="mt-2.5 text-center text-[10px] leading-relaxed text-muted">{isDemo ? t('chat.noticeDemo') : isCloud ? t('chat.noticeCloud', { provider: providerName ?? '' }) : t('chat.noticeOllama')} {sharePage && (isDemo ? t('chat.noticeConfirmDemo') : t('chat.noticeConfirm'))} {t('chat.noticeEphemeral')}</p>
         </div>
       </aside>
     </div>

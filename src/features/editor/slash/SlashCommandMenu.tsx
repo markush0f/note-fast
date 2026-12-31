@@ -14,8 +14,8 @@ import {
   TaskList,
 } from "../../../shared/ui/icons";
 import type { SlashSuggestion } from "../extensions/slash-command-extension";
+import { useI18n } from "../../../shared/i18n";
 import type {
-  SlashCommandGroup,
   SlashCommandId,
   SlashCommandItem,
 } from "./slash-commands";
@@ -123,6 +123,7 @@ export default function SlashCommandMenu({
   onPick,
   onClose,
 }: Props) {
+  const { t } = useI18n();
   const menuRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
 
@@ -185,7 +186,7 @@ export default function SlashCommandMenu({
 
   if (!box) return null;
 
-  const groups: { group: SlashCommandGroup; entries: { item: SlashCommandItem; index: number }[] }[] = [];
+  const groups: { group: string; entries: { item: SlashCommandItem; index: number }[] }[] = [];
   items.forEach((item, index) => {
     const existing = groups.find((entry) => entry.group === item.group);
     if (existing) existing.entries.push({ item, index });
@@ -196,14 +197,14 @@ export default function SlashCommandMenu({
     <div
       ref={menuRef}
       role="listbox"
-      aria-label="Insertar bloque o elemento"
+      aria-label={t("slash.menuAria")}
       className="motion-menu fixed z-50 flex w-72 flex-col overflow-hidden border border-strong bg-surface text-ink shadow-xl shadow-black/20"
       style={{ left: box.left, top: box.top, maxHeight: box.maxHeight }}
     >
       <div className="min-h-0 flex-1 overflow-y-auto py-1 [scrollbar-width:thin]">
         {items.length === 0 ? (
           <p role="status" className="px-3 py-4 text-center text-xs text-muted">
-            Sin elementos para «/{suggestion.query}»
+            {t("slash.empty", { query: suggestion.query })}
           </p>
         ) : (
           groups.map(({ group, entries }, groupIndex) => (
@@ -263,7 +264,7 @@ export default function SlashCommandMenu({
         )}
       </div>
       <div className="flex items-center justify-between border-t border-line bg-subtle px-3 py-1.5 text-[10px] text-muted">
-        <span>↑↓ navegar · Enter insertar</span>
+        <span>{t("slash.footer")}</span>
         <span>Esc</span>
       </div>
     </div>,

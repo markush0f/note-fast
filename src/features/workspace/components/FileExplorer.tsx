@@ -5,6 +5,7 @@ import { Button, iconButtonClass, MenuItems } from '../../../shared/ui/ui';
 import { filterNotes, searchExcerpt, type Note } from '../model/notes';
 import type { Notebook } from '../model/workspace';
 import { cachedPlainText, searchNotesFts } from '../../../infrastructure/storage/search-index';
+import { useI18n } from '../../../shared/i18n';
 import ItemIcon from '../icons/ItemIcon';
 import type { ItemTarget } from '../icons/item-icons';
 
@@ -41,6 +42,7 @@ interface ContextMenuState {
 }
 
 function FileExplorer(props: Props) {
+  const { t } = useI18n();
   const { notes, notebooks, selection, activeNotebookId, query, favorites } = props;
   const deferredQuery = useDeferredValue(query);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(activeNotebookId ? [activeNotebookId] : []));
@@ -154,7 +156,7 @@ function FileExplorer(props: Props) {
   const resetDrag = () => { setDraggedId(null); setDropTarget(null); };
 
   const noteRows = (values: Note[], showNotebook = false) => values.map(note => {
-    const title = note.title || 'Sin título';
+    const title = note.title || t('common.untitled');
     const text = cachedPlainText(note);
     const body = showNotebook && trimmedQuery ? searchExcerpt(text.replace(/\s+/gu, ' '), deferredQuery) : null;
     const titleMatch = showNotebook && trimmedQuery ? searchExcerpt(title, deferredQuery) : null;
@@ -168,7 +170,7 @@ function FileExplorer(props: Props) {
             <ItemIcon icon={note.icon} kind="note" size={13} className="shrink-0 text-muted" />
             <input
               ref={renameInputRef}
-              aria-label="Nuevo título de la página"
+              aria-label={t('explorer.newPageTitleAria')}
               maxLength={200}
               value={renameValue}
               onChange={event => setRenameValue(event.target.value)}
@@ -195,16 +197,16 @@ function FileExplorer(props: Props) {
           type="button"
           data-search-result={showNotebook || undefined}
           draggable
-          aria-label={`Abrir ${title}`}
+          aria-label={t('explorer.openPageAria', { title })}
           aria-current={isSelected ? 'true' : undefined}
-          title={`${title}\n${text || 'Página vacía'}`}
+          title={`${title}\n${text || t('explorer.emptyPage')}`}
           onClick={() => props.onSelect(note)}
           onContextMenu={event => openNoteMenu(event, note)}
           onDragStart={event => {
             event.dataTransfer.setData(NOTE_DRAG_TYPE, note.id);
             event.dataTransfer.effectAllowed = 'move';
             setDraggedId(note.id);
-            setAnnouncement('Suelta la página sobre otro cuaderno para moverla.');
+            setAnnouncement(t('explorer.dragHint'));
           }}
           onDragEnd={resetDrag}
           className={`mb-0.5 block w-full cursor-grab px-2.5 py-1.5 text-left transition-colors active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-strong ${
@@ -220,7 +222,7 @@ function FileExplorer(props: Props) {
           </span>
           {showNotebook && (
             <span className="block truncate pl-5 text-[10px] leading-4 text-muted">
-              {notebookNames.get(note.notebookId) ?? 'Cuaderno'}
+              {notebookNames.get(note.notebookId) ?? t('common.notebook')}
             </span>
           )}
           {body && (
@@ -258,7 +260,7 @@ function FileExplorer(props: Props) {
       const id = event.dataTransfer.getData(NOTE_DRAG_TYPE);
       if (id === draggedId) {
         props.onMoveNote(id, notebookId);
-        setAnnouncement(`Página movida a ${notebookNames.get(notebookId)}.`);
+        setAnnouncement(t('explorer.movedAnnouncement', { notebook: notebookNames.get(notebookId) ?? '' }));
       }
       resetDrag();
     },
@@ -272,10 +274,10 @@ function FileExplorer(props: Props) {
       <p role="status" className="sr-only">{announcement}</p>
       {filtering ? (
         <div>
-          <ul className="list-none" aria-label="Resultados">{noteRows(results, true)}</ul>
+          <ul className="list-none" aria-label={t('explorer.results')}>{noteRows(results, true)}</ul>
           {!results.length && (
             <p role="status" className="px-3 py-9 text-center text-xs text-muted">
-              {query || searchNotebookId ? 'Sin resultados' : 'No hay favoritas'}
+              {query || searchNotebookId ? t('explorer.noResults') : t('explorer.noFavorites')}
             </p>
           )}
         </div>
@@ -302,7 +304,7 @@ function FileExplorer(props: Props) {
                   <button
                     type="button"
                     className="flex size-6 shrink-0 cursor-pointer items-center justify-center text-muted transition-colors duration-120 hover:text-ink"
-                    aria-label={`${isExpanded ? 'Contraer' : 'Expandir'} ${book.name}`}
+                    aria-label={isExpanded ? t('explorer.collapseAria', { name: book.name }) : t('explorer.expandAria', { name: book.name })}
                     aria-expanded={isExpanded}
                     onClick={() => setExpanded(previous => {
                       const next = new Set(previous);
@@ -319,7 +321,7 @@ function FileExplorer(props: Props) {
                   <button
                     type="button"
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1.5 pr-1 text-left text-xs font-medium text-secondary hover:text-ink aria-[current=true]:text-ink"
-                    aria-label={`Abrir cuaderno ${book.name}`}
+                    aria-label={t('explorer.openNotebookAria', { name: book.name })}
                     aria-current={current ? 'true' : undefined}
                     onClick={() => {
                       props.onSelectNotebook(book.id);
@@ -337,22 +339,22 @@ function FileExplorer(props: Props) {
                   <details className="relative shrink-0 opacity-0 transition-opacity focus-within:opacity-100 group-hover/book:opacity-100 open:opacity-100">
                     <summary
                       className={`${iconButtonClass} size-6! list-none [&::-webkit-details-marker]:hidden`}
-                      aria-label={`Opciones de ${book.name}`}
+                      aria-label={t('explorer.notebookOptionsAria', { name: book.name })}
                     >
                       <MoreHoriz size={15} />
                     </summary>
                     <MenuItems>
                       <Button variant="menu" onClick={() => props.onNewNote(book.id)}>
-                        <Plus size={15} />Nueva página
+                        <Plus size={15} />{t('app.newPage')}
                       </Button>
                       <Button variant="menu" onClick={() => props.onRenameNotebook(book)}>
-                        <EditPencil size={15} />Renombrar cuaderno
+                        <EditPencil size={15} />{t('app.renameNotebook')}
                       </Button>
                       <Button variant="menu" onClick={() => props.onChangeNotebookIcon(book)}>
-                        <Palette size={15} />Cambiar icono
+                        <Palette size={15} />{t('note.changeIcon')}
                       </Button>
                       <Button variant="menuDanger" onClick={() => props.onDeleteNotebook(book)}>
-                        <Trash size={15} />Eliminar cuaderno
+                        <Trash size={15} />{t('notebook.deleteAction')}
                       </Button>
                     </MenuItems>
                   </details>
@@ -368,7 +370,7 @@ function FileExplorer(props: Props) {
                           className="flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-faint transition-colors duration-120 hover:text-ink"
                           onClick={() => props.onNewNote(book.id)}
                         >
-                          <Plus size={12} />Nueva página
+                          <Plus size={12} />{t('app.newPage')}
                         </button>
                       </li>
                     </ul>
@@ -378,13 +380,13 @@ function FileExplorer(props: Props) {
             );
           })}
           {!notebooks.length && (
-            <li className="px-3 py-8 text-center text-xs text-muted">Crea un cuaderno para empezar.</li>
+            <li className="px-3 py-8 text-center text-xs text-muted">{t('explorer.emptyNotebooks')}</li>
           )}
         </ul>
       )}
       {filtering && draggedId !== null && (
-        <div className="mt-3" aria-label="Cuadernos de destino">
-          <p className="px-2 pb-1 text-[10px] text-muted">Mover a otro cuaderno</p>
+        <div className="mt-3" aria-label={t('explorer.dropNotebooks')}>
+          <p className="px-2 pb-1 text-[10px] text-muted">{t('explorer.moveToAnother')}</p>
           {notebooks.map(book => (
             <button
               key={book.id}
@@ -404,7 +406,7 @@ function FileExplorer(props: Props) {
         <div
           ref={menuRef}
           role="menu"
-          aria-label={`Acciones de ${contextMenu.note.title || 'Sin título'}`}
+          aria-label={t('explorer.actionsFor', { title: contextMenu.note.title || t('common.untitled') })}
           style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
           className="motion-menu fixed z-50 w-52 border border-strong bg-surface p-1 text-ink shadow-xl shadow-black/40"
         >
@@ -418,7 +420,7 @@ function FileExplorer(props: Props) {
               props.onSelect(target);
             }}
           >
-            <Page size={14} />Abrir página
+            <Page size={14} />{t('explorer.openPage')}
           </Button>
           {props.onRenameNote && (
             <Button
@@ -432,7 +434,7 @@ function FileExplorer(props: Props) {
                 setRenameValue(target.title);
               }}
             >
-              <EditPencil size={14} />Renombrar
+              <EditPencil size={14} />{t('explorer.rename')}
             </Button>
           )}
           {props.onDuplicateNote && (
@@ -446,7 +448,7 @@ function FileExplorer(props: Props) {
                 props.onDuplicateNote?.(target);
               }}
             >
-              <Copy size={14} />Duplicar
+              <Copy size={14} />{t('explorer.duplicate')}
             </Button>
           )}
           {props.onToggleFavorite && (
@@ -461,7 +463,7 @@ function FileExplorer(props: Props) {
               }}
             >
               <Star size={14} fill={contextMenu.note.favorite ? 'currentColor' : 'none'} />
-              {contextMenu.note.favorite ? 'Quitar de favoritas' : 'Añadir a favoritas'}
+              {contextMenu.note.favorite ? t('note.removeFavorite') : t('note.addFavorite')}
             </Button>
           )}
           {props.onChangeNoteIcon && (
@@ -475,7 +477,7 @@ function FileExplorer(props: Props) {
                 props.onChangeNoteIcon?.(target);
               }}
             >
-              <Palette size={14} />Cambiar icono
+              <Palette size={14} />{t('note.changeIcon')}
             </Button>
           )}
           {props.onMoveNoteDialog && notebooks.length > 1 && (
@@ -489,7 +491,7 @@ function FileExplorer(props: Props) {
                 props.onMoveNoteDialog?.(target);
               }}
             >
-              <Book size={14} />Mover a…
+              <Book size={14} />{t('note.moveTo')}
             </Button>
           )}
           {props.onDeleteNote && (
@@ -505,7 +507,7 @@ function FileExplorer(props: Props) {
                   props.onDeleteNote?.(id);
                 }}
               >
-                <Trash size={14} />Eliminar
+                <Trash size={14} />{t('common.delete')}
               </Button>
             </>
           )}

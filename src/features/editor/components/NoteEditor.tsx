@@ -21,6 +21,7 @@ import { NoteLink, type NoteLinkSuggestion } from "../extensions/note-link-exten
 import { SlashCommand, type SlashSuggestion } from "../extensions/slash-command-extension";
 import { noteTitle, rankNoteLinks } from "../links/note-links";
 import { filterSlashCommands, type SlashCommandItem } from "../slash/slash-commands";
+import { useI18n } from "../../../shared/i18n";
 import FloatingToolbar from "../toolbar/FloatingToolbar";
 import NoteLinkMenu from "../links/NoteLinkMenu";
 import SlashCommandMenu from "../slash/SlashCommandMenu";
@@ -64,6 +65,9 @@ export default function NoteEditor({
   onOpenNote,
   checkBlockContent,
 }: Props) {
+  const { language, locale, t } = useI18n();
+  const placeholderRef = useRef(t("editor.placeholder"));
+  placeholderRef.current = t("editor.placeholder");
   const boundaryRef = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const attachRef = useRef<(files: File[]) => void>(() => {});
@@ -122,7 +126,7 @@ export default function NoteEditor({
           setSlashIndex(0);
         },
       }),
-      Placeholder.configure({ placeholder: "Escribe o pulsa / para insertar…" }),
+      Placeholder.configure({ placeholder: () => placeholderRef.current }),
       TaskList,
       TaskItem.configure({ nested: true }),
       TableKit.configure({
@@ -145,7 +149,7 @@ export default function NoteEditor({
     editorProps: {
       attributes: {
         class: editorClasses,
-        "aria-label": "Contenido de la nota",
+        "aria-label": t("editor.contentAria"),
         role: "textbox",
         "aria-multiline": "true",
       },
@@ -248,6 +252,10 @@ export default function NoteEditor({
   });
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
+    editor.view.dispatch(editor.state.tr.setMeta("i18n", language));
+  }, [editor, language]);
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
     if (loadedNoteIdRef.current !== note.id) {
       loadedNoteIdRef.current = note.id;
       setFileError('');
@@ -280,7 +288,7 @@ export default function NoteEditor({
           if (editor.isDestroyed) return;
           editor.chain().focus().insertContentAt(editor.state.selection.to, [{ type: 'attachment', attrs: attachment }, { type: 'paragraph' }]).run();
         }
-      } catch (error) { setFileError(error instanceof Error ? error.message : 'No se pudo guardar el adjunto.'); }
+      } catch (error) { setFileError(error instanceof Error ? error.message : t('editor.attachmentError')); }
       finally { setAttaching(false); }
     })();
   };
@@ -292,15 +300,15 @@ export default function NoteEditor({
     return () => boundary.removeEventListener(EDIT_BLOCK_EVENT, open);
   }, [editor]);
   const applyBlock = (data: BlockData) => {
-    if (!editor || !draft) return 'No se encuentra el editor.';
-    if (byteSize(JSON.stringify(data)) > BLOCK_LIMIT) return 'El bloque supera el límite de 1 MiB. Reduce sus datos.';
+    if (!editor || !draft) return t('editor.editorMissing');
+    if (byteSize(JSON.stringify(data)) > BLOCK_LIMIT) return t('editor.blockLimit');
     try {
       const { transaction, html } = prepareBlockChange(editor, draft.kind, data, draft.id);
       const error = checkBlockContent(html);
       if (error) return error;
       editor.view.dispatch(transaction);
       return null;
-    } catch (error) { return error instanceof Error ? error.message : 'No se pudo aplicar el bloque.'; }
+    } catch (error) { return error instanceof Error ? error.message : t('editor.blockApplyError'); }
   };
   insertRef.current = (target: Note) => {
     const current = suggestionRef.current;
@@ -340,7 +348,7 @@ export default function NoteEditor({
       return;
     }
     if (item.id === "date") {
-      const today = new Date().toLocaleDateString("es-ES", {
+      const today = new Date().toLocaleDateString(locale, {
         day: "numeric",
         month: "long",
         year: "numeric",
@@ -395,7 +403,7 @@ export default function NoteEditor({
     }
   };
   const slashItems = slashSuggestion
-    ? filterSlashCommands(slashSuggestion.query)
+    ? filterSlashCommands(slashSuggestion.query, language)
     : [];
   slashItemsRef.current = slashItems;
 
@@ -412,8 +420,8 @@ export default function NoteEditor({
       ref={boundaryRef}
       className="relative isolate flex min-h-0 flex-1 flex-col"
     >
-      <input ref={fileInput} type="file" multiple accept={FILE_ACCEPT} className="hidden" aria-label="Seleccionar imágenes o PDF" onChange={event => { attachRef.current([...(event.target.files ?? [])]); event.target.value = ''; }} />
-      {(fileError || attaching) && <p className="px-6 py-2 text-sm text-muted" role={fileError ? 'alert' : 'status'}>{fileError || 'Guardando adjunto en este dispositivo…'}</p>}
+      <input ref={fileInput} type="file" multiple accept={FILE_ACCEPT} className="hidden" aria-label={t("editor.selectFilesAria")} onChange={event => { attachRef.current([...(event.target.files ?? [])]); event.target.value = ''; }} />
+      {(fileError || attaching) && <p className="px-6 py-2 text-sm text-muted" role={fileError ? 'alert' : 'status'}>{fileError || t('editor.savingAttachment')}</p>}
       {draft && <Suspense fallback={null}><BlockDialog initial={draft.data} onApply={applyBlock} onClose={() => setDraft(null)} /></Suspense>}
       <FloatingToolbar
         onInsertAttachment={() => fileInput.current?.click()}
@@ -432,8 +440,8 @@ export default function NoteEditor({
         <article className="mx-auto w-full max-w-5xl px-4 pt-5 pb-12 min-[651px]:px-10 min-[651px]:pt-10 min-[651px]:pb-24 min-[901px]:pl-14 min-[901px]:pr-20 min-[901px]:pb-28">
           <input
             className="block w-full bg-transparent p-0 text-[28px] leading-snug font-semibold tracking-tight outline-none placeholder:text-faint min-[651px]:text-3xl"
-            aria-label="Título de la nota"
-            placeholder="Sin título"
+            aria-label={t("editor.titleAria")}
+            placeholder={t("common.untitled")}
             value={note.title}
             onChange={(event) => onTitleChange(event.target.value)}
             onFocus={() => setWriting(true)}
@@ -472,8 +480,8 @@ export default function NoteEditor({
         className={`pointer-events-none absolute inset-x-0 bottom-3 hidden min-[651px]:block text-center text-[11px] text-faint ${writing ? "opacity-100" : "opacity-0"}`}
         aria-hidden={writing ? undefined : true}
       >
-        {words === 1 ? "1 palabra" : `${words} palabras`} ·{" "}
-        {characters === 1 ? "1 carácter" : `${characters} caracteres`}
+        {words === 1 ? t("editor.wordOne") : t("editor.wordMany", { count: words })} ·{" "}
+        {characters === 1 ? t("editor.charOne") : t("editor.charMany", { count: characters })}
       </p>
     </div>
   );

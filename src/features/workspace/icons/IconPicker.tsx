@@ -6,6 +6,7 @@ import {
   type IconCategory,
   type ItemIconId,
 } from "./item-icons";
+import { useI18n } from "../../../shared/i18n";
 import Dialog from "../../../shared/ui/Dialog";
 import ItemIcon from "./ItemIcon";
 import { Search, Xmark } from "../../../shared/ui/icons";
@@ -19,24 +20,25 @@ interface Props {
 }
 
 export default function IconPicker({ name, value, onSelect, onClose }: Props) {
+  const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<IconCategory | "all">("all");
   const results = filterItemIcons(query, category);
   return (
-    <Dialog title="Cambiar icono" description={name} onClose={onClose}>
+    <Dialog title={t("icons.title")} description={name} onClose={onClose}>
       <div className="mt-4 flex h-9 items-center gap-2 rounded border border-line px-2 text-muted focus-within:border-strong">
         <Search size={15} />
         <input
           className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-muted"
-          aria-label="Buscar iconos"
-          placeholder="Buscar iconos…"
+          aria-label={t("icons.searchAria")}
+          placeholder={t("icons.searchPlaceholder")}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
         {query && (
           <Button
             variant="icon"
-            aria-label="Limpiar búsqueda de iconos"
+            aria-label={t("icons.clearSearch")}
             onClick={() => setQuery("")}
           >
             <Xmark size={14} />
@@ -46,13 +48,13 @@ export default function IconPicker({ name, value, onSelect, onClose }: Props) {
       <div className="my-3 flex items-center justify-between gap-2">
         <select
           className="max-w-45 rounded border border-line bg-surface px-2 py-1.5 text-xs text-secondary outline-none focus:border-strong"
-          aria-label="Categoría de iconos"
+          aria-label={t("icons.categoryAria")}
           value={category}
           onChange={(event) =>
             setCategory(event.target.value as IconCategory | "all")
           }
         >
-          <option value="all">Todas las categorías</option>
+          <option value="all">{t("icons.allCategories")}</option>
           {Object.entries(ICON_CATEGORIES).map(([id, label]) => (
             <option value={id} key={id}>
               {label}
@@ -60,13 +62,13 @@ export default function IconPicker({ name, value, onSelect, onClose }: Props) {
           ))}
         </select>
         <span className="text-[10px] text-muted" role="status">
-          {results.length} de {ITEM_ICONS.length}
+          {t("icons.countOf", { shown: results.length, total: ITEM_ICONS.length })}
         </span>
       </div>
       <div
         className="max-h-[min(320px,40dvh)] overflow-y-auto overscroll-contain p-1 [scrollbar-width:thin]"
         role="group"
-        aria-label="Iconos disponibles"
+        aria-label={t("icons.availableAria")}
       >
         {results.length ? (
           <div className="grid grid-cols-5 gap-1.5">
@@ -86,15 +88,15 @@ export default function IconPicker({ name, value, onSelect, onClose }: Props) {
           </div>
         ) : (
           <p className="py-8 text-center text-xs text-muted">
-            No hay iconos que coincidan.
+            {t("icons.empty")}
           </p>
         )}
       </div>
       <div className="mt-5 flex justify-between gap-2">
         <Button variant="text" onClick={() => onSelect(null)}>
-          Restaurar predeterminado
+          {t("icons.resetDefault")}
         </Button>
-        <Button onClick={onClose}>Cancelar</Button>
+        <Button onClick={onClose}>{t("common.cancel")}</Button>
       </div>
     </Dialog>
   );

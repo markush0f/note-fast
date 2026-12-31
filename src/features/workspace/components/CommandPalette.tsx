@@ -7,6 +7,7 @@ import { cachedPlainText, searchNotesFts } from '../../../infrastructure/storage
 import ItemIcon from '../icons/ItemIcon';
 import { Book, Search, Star } from '../../../shared/ui/icons';
 import { formatShortcut } from '../../../shared/lib/shortcuts';
+import { useI18n } from '../../../shared/i18n';
 
 export interface CommandAction {
   id: string;
@@ -41,6 +42,7 @@ export default function CommandPalette({
   onSelectNotebook,
   onClose,
 }: Props) {
+  const { language, t } = useI18n();
   const [input, setInput] = useState('');
   const deferred = useDeferredValue(input);
   const [ftsIds, setFtsIds] = useState<string[] | null>(null);
@@ -87,7 +89,7 @@ export default function CommandPalette({
       .map(action => ({ kind: 'action', id: `action:${action.id}`, action }));
 
     if (commandsOnly) {
-      return matchedActions.length ? [{ title: 'Comandos', items: matchedActions }] : [];
+      return matchedActions.length ? [{ title: t('palette.sectionCommands'), items: matchedActions }] : [];
     }
 
     let matchedNotes: Note[];
@@ -100,12 +102,12 @@ export default function CommandPalette({
     }
 
     const noteEntries: PaletteEntry[] = matchedNotes.map(note => {
-      const title = note.title || 'Sin título';
+      const title = note.title || t('common.untitled');
       return {
         kind: 'note',
         id: `note:${note.id}`,
         note,
-        notebookName: notebookNames.get(note.notebookId) ?? 'Cuaderno',
+        notebookName: notebookNames.get(note.notebookId) ?? t('common.notebook'),
         titleMatch: rawQuery ? searchExcerpt(title, rawQuery, 40) : null,
         excerpt: rawQuery ? searchExcerpt(cachedPlainText(note).replace(/\s+/gu, ' '), rawQuery, 44) : null,
       };
@@ -122,11 +124,11 @@ export default function CommandPalette({
       }));
 
     const groups: { title: string; items: PaletteEntry[] }[] = [];
-    if (noteEntries.length) groups.push({ title: rawQuery ? 'Páginas' : 'Recientes', items: noteEntries });
-    if (notebookEntries.length) groups.push({ title: 'Cuadernos', items: notebookEntries });
-    if (matchedActions.length) groups.push({ title: 'Comandos', items: rawQuery ? matchedActions : matchedActions.slice(0, 6) });
+    if (noteEntries.length) groups.push({ title: rawQuery ? t('palette.sectionPages') : t('palette.sectionRecent'), items: noteEntries });
+    if (notebookEntries.length) groups.push({ title: t('palette.sectionNotebooks'), items: notebookEntries });
+    if (matchedActions.length) groups.push({ title: t('palette.sectionCommands'), items: rawQuery ? matchedActions : matchedActions.slice(0, 6) });
     return groups;
-  }, [actions, commandsOnly, ftsIds, normalizedQuery, noteCounts, notebookNames, notebooks, notes, notesById, rawQuery]);
+  }, [actions, commandsOnly, ftsIds, normalizedQuery, noteCounts, notebookNames, notebooks, notes, notesById, rawQuery, t]);
 
   const flatItems = useMemo(() => sections.flatMap(section => section.items), [sections]);
   const safeIndex = flatItems.length ? Math.min(activeIndex, flatItems.length - 1) : 0;
@@ -193,7 +195,7 @@ export default function CommandPalette({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Paleta de comandos"
+        aria-label={t('palette.title')}
         onKeyDown={handleKeyDown}
         className="motion-dialog flex max-h-[72vh] w-full max-w-xl flex-col border border-strong bg-surface text-ink shadow-2xl"
       >
@@ -206,8 +208,8 @@ export default function CommandPalette({
             aria-expanded="true"
             aria-controls="command-palette-list"
             aria-activedescendant={flatItems[safeIndex] ? `palette-opt-${safeIndex}` : undefined}
-            aria-label="Buscar páginas, cuadernos o comandos"
-            placeholder="Buscar páginas, cuadernos o escribir > para comandos…"
+            aria-label={t('palette.searchAria')}
+            placeholder={t('palette.placeholder')}
             value={input}
             onChange={event => setInput(event.target.value)}
             className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-faint"
@@ -225,7 +227,7 @@ export default function CommandPalette({
         >
           {sections.length === 0 ? (
             <p role="status" className="px-4 py-8 text-center text-xs text-muted">
-              Sin coincidencias para «{rawQuery}».
+              {t('palette.noMatches', { query: rawQuery })}
             </p>
           ) : (
             sections.map(section => (
@@ -258,7 +260,7 @@ export default function CommandPalette({
                           <span className="min-w-0 flex-1">
                             <span className="flex items-center gap-1.5">
                               <span className="truncate font-medium text-ink">
-                                {item.titleMatch ? highlight(item.titleMatch) : (item.note.title || 'Sin título')}
+                                {item.titleMatch ? highlight(item.titleMatch) : (item.note.title || t('common.untitled'))}
                               </span>
                               {item.note.favorite && <Star size={11} fill="currentColor" className="shrink-0 text-muted" />}
                             </span>
@@ -272,7 +274,7 @@ export default function CommandPalette({
                             {item.notebookName}
                           </span>
                           <span className="shrink-0 text-[11px] text-faint tabular-nums">
-                            {formatRelativeDate(item.note.updatedAt)}
+                            {formatRelativeDate(item.note.updatedAt, Date.now(), language)}
                           </span>
                         </>
                       ) : item.kind === 'notebook' ? (
@@ -284,7 +286,7 @@ export default function CommandPalette({
                           )}
                           <span className="min-w-0 flex-1 truncate font-medium text-ink">{item.notebook.name}</span>
                           <span className="shrink-0 text-[11px] text-muted tabular-nums">
-                            {item.count} {item.count === 1 ? 'página' : 'páginas'}
+                            {item.count} {item.count === 1 ? t('cover.pageOne') : t('cover.pageMany')}
                           </span>
                         </>
                       ) : (
@@ -308,9 +310,9 @@ export default function CommandPalette({
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-subtle px-4 py-2 text-[11px] text-muted">
           <div className="flex items-center gap-3">
-            <span>↑↓ navegar</span>
-            <span>↵ ejecutar</span>
-            <span>&gt; solo comandos</span>
+            <span>↑↓ {t('palette.footerNavigate')}</span>
+            <span>↵ {t('palette.footerOpen')}</span>
+            <span>&gt; {t('palette.footerCommands')}</span>
           </div>
           <span>{formatShortcut('Mod+K')}</span>
         </footer>

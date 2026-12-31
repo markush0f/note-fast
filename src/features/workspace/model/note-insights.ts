@@ -1,4 +1,5 @@
 import { readBlock, type BlockData, type ChartBlockData, type SpreadsheetBlockData } from '../../editor/blocks/note-blocks';
+import { DEFAULT_LANGUAGE, localeFor, translate, type Language } from '../../../shared/i18n';
 import type { Note } from './notes';
 
 export interface NoteTaskItem {
@@ -110,16 +111,16 @@ export function extractNoteInsight(note: Pick<Note, 'id' | 'content'>): NoteInsi
   return insight;
 }
 
-export function formatRelativeDate(iso: string, now = Date.now()): string {
+export function formatRelativeDate(iso: string, now = Date.now(), language: Language = DEFAULT_LANGUAGE): string {
   const time = Date.parse(iso);
   if (!Number.isFinite(time)) return '';
   const diffMin = Math.round((now - time) / 60_000);
-  if (diffMin < 1) return 'Ahora';
-  if (diffMin < 60) return `Hace ${diffMin} min`;
+  if (diffMin < 1) return translate(language, 'date.now');
+  if (diffMin < 60) return translate(language, 'date.minutesAgo', { count: diffMin });
   const diffHours = Math.round(diffMin / 60);
-  if (diffHours < 24) return `Hace ${diffHours} h`;
+  if (diffHours < 24) return translate(language, 'date.hoursAgo', { count: diffHours });
   const diffDays = Math.round(diffHours / 24);
-  if (diffDays === 1) return 'Ayer';
-  if (diffDays < 7) return `Hace ${diffDays} días`;
-  return new Date(time).toLocaleDateString('es', { day: 'numeric', month: 'short' });
+  if (diffDays === 1) return translate(language, 'date.yesterday');
+  if (diffDays < 7) return translate(language, 'date.daysAgo', { count: diffDays });
+  return new Date(time).toLocaleDateString(localeFor(language), { day: 'numeric', month: 'short' });
 }

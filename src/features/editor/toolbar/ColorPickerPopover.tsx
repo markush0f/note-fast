@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Button } from "../../../shared/ui/ui";
+import { useI18n } from "../../../shared/i18n";
 import ToolbarPopover from "./ToolbarPopover";
 import {
   hexToHsv,
@@ -49,6 +50,7 @@ export default function ColorPickerPopover({
   align: "left" | "right";
   onDone: () => void;
 }) {
+  const { t } = useI18n();
   const activeColor = useEditorState({
     editor,
     selector: ({ editor }) => {
@@ -123,7 +125,7 @@ export default function ColorPickerPopover({
       open={open}
       anchorRef={anchorRef}
       align={align}
-      label="Color de texto"
+      label={t("toolbar.textColor")}
     >
       <div className="w-56 space-y-2.5 p-1.5">
         {/* 2D Saturation / Brightness canvas */}
@@ -222,12 +224,12 @@ export default function ColorPickerPopover({
             className="h-7 min-w-0 flex-1 border border-line bg-subtle px-2 font-mono text-xs text-ink outline-none focus:border-strong"
           />
           <Button variant="primary" type="submit" className="h-7 px-2.5! py-0!">
-            Aplicar
+            {t("toolbar.colorApply")}
           </Button>
         </form>
 
         {/* Quick palette */}
-        <div className="grid grid-cols-10 gap-1" role="group" aria-label="Colores rápidos">
+        <div className="grid grid-cols-10 gap-1" role="group" aria-label={t("toolbar.colorPresets")}>
           {TEXT_COLORS.map((swatch) => (
             <button
               key={swatch.id}
@@ -250,7 +252,7 @@ export default function ColorPickerPopover({
         {/* Recent custom colors */}
         {recent.length > 0 && (
           <div>
-            <p className="mb-1 text-[10px] text-muted">Recientes</p>
+            <p className="mb-1 text-[10px] text-muted">{t("toolbar.colorRecent")}</p>
             <div className="flex flex-wrap gap-1">
               {recent.map((hex) => (
                 <button
@@ -282,7 +284,7 @@ export default function ColorPickerPopover({
             onDone();
           }}
         >
-          Quitar color
+          {t("toolbar.colorReset")}
         </Button>
       </div>
     </ToolbarPopover>

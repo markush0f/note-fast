@@ -35,6 +35,7 @@ import FontSizeControl from "./FontSizeControl";
 import ToolbarPopover from "./ToolbarPopover";
 import ColorPickerPopover from "./ColorPickerPopover";
 import { formatShortcut } from "../../../shared/lib/shortcuts";
+import { useI18n } from "../../../shared/i18n";
 import { parseLink } from "../formatting/text-format";
 import {
   getToolbarPlacementCorner,
@@ -68,6 +69,7 @@ export default function EditorToolbar({
   dragging,
   mobile,
 }: Props) {
+  const { t } = useI18n();
   const [menu, setMenu] = useState<Menu | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -183,28 +185,28 @@ export default function EditorToolbar({
   };
   const inlineTools: ToolItem[] = [
     {
-      label: "Negrita",
+      label: t("toolbar.bold"),
       shortcut: "Mod+B",
       icon: Bold,
       active: state.bold,
       action: () => editor.chain().focus().toggleBold().run(),
     },
     {
-      label: "Cursiva",
+      label: t("toolbar.italic"),
       shortcut: "Mod+I",
       icon: Italic,
       active: state.italic,
       action: () => editor.chain().focus().toggleItalic().run(),
     },
     {
-      label: "Subrayado",
+      label: t("toolbar.underline"),
       shortcut: "Mod+U",
       icon: Underline,
       active: state.underline,
       action: () => editor.chain().focus().toggleUnderline().run(),
     },
     {
-      label: "Tachado",
+      label: t("toolbar.strike"),
       shortcut: "Mod+Shift+S",
       icon: Strikethrough,
       active: state.strike,
@@ -213,42 +215,42 @@ export default function EditorToolbar({
   ];
   const blockTools: ToolItem[] = [
     {
-      label: "Encabezado",
+      label: t("toolbar.heading"),
       shortcut: "Mod+Alt+2",
       icon: TextSize,
       active: state.heading,
       action: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
     },
     {
-      label: "Lista con viñetas",
+      label: t("toolbar.bulletList"),
       shortcut: "Mod+Shift+8",
       icon: List,
       active: state.bullet,
       action: () => editor.chain().focus().toggleBulletList().run(),
     },
     {
-      label: "Lista numerada",
+      label: t("toolbar.orderedList"),
       shortcut: "Mod+Shift+7",
       icon: NumberedListLeft,
       active: state.ordered,
       action: () => editor.chain().focus().toggleOrderedList().run(),
     },
     {
-      label: "Lista de tareas",
+      label: t("toolbar.taskList"),
       shortcut: "Mod+Shift+9",
       icon: TaskList,
       active: state.task,
       action: () => editor.chain().focus().toggleTaskList().run(),
     },
     {
-      label: "Cita",
+      label: t("toolbar.quote"),
       shortcut: "Mod+Shift+B",
       icon: Quote,
       active: state.quote,
       action: () => editor.chain().focus().toggleBlockquote().run(),
     },
     {
-      label: "Bloque de código",
+      label: t("toolbar.codeBlock"),
       shortcut: "Mod+Alt+C",
       icon: Code,
       active: state.code,
@@ -257,14 +259,14 @@ export default function EditorToolbar({
   ];
   const historyTools: ToolItem[] = [
     {
-      label: "Deshacer",
+      label: t("toolbar.undo"),
       shortcut: "Mod+Z",
       icon: Undo,
       disabled: !state.undo,
       action: () => editor.chain().focus().undo().run(),
     },
     {
-      label: "Rehacer",
+      label: t("toolbar.redo"),
       shortcut: "Mod+Shift+Z",
       icon: Redo,
       disabled: !state.redo,
@@ -298,17 +300,17 @@ export default function EditorToolbar({
         : `flex max-h-[calc(100dvh-7rem)] w-11 flex-col items-center gap-0.5 overflow-y-auto rounded-full border border-line bg-surface/95 p-1 shadow-lg shadow-black/10 backdrop-blur-md [scrollbar-width:none] ${dragging ? "shadow-black/20" : ""}`}
       role="toolbar"
       aria-orientation={mobile ? 'horizontal' : 'vertical'}
-      aria-label="Formato de texto"
+      aria-label={t("toolbar.aria")}
     >
       {dragHandle}
       {onInsertBlock && <>
-        <Tooltip label="Insertar" shortcut={formatShortcut("Mod+Alt+I")} disabled={dragging || menu === 'insert'}><button type="button" ref={insertRef} className={railButton} aria-label="Insertar" aria-expanded={menu === 'insert'} onMouseDown={e => e.preventDefault()} onClick={() => setMenu(menu === 'insert' ? null : 'insert')}><Plus size={16} /></button></Tooltip>
-        <ToolbarPopover open={menu === 'insert' && !dragging} anchorRef={insertRef} align={align} label="Insertar">
+        <Tooltip label={t("toolbar.insert")} shortcut={formatShortcut("Mod+Alt+I")} disabled={dragging || menu === 'insert'}><button type="button" ref={insertRef} className={railButton} aria-label={t("toolbar.insert")} aria-expanded={menu === 'insert'} onMouseDown={e => e.preventDefault()} onClick={() => setMenu(menu === 'insert' ? null : 'insert')}><Plus size={16} /></button></Tooltip>
+        <ToolbarPopover open={menu === 'insert' && !dragging} anchorRef={insertRef} align={align} label={t("toolbar.insert")}>
           <div className="grid gap-1 p-2">
             {onInsertTable && (
               <button
                 type="button"
-                aria-label="Tabla"
+                aria-label={t("toolbar.table")}
                 className="flex items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-hover"
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => { setMenu(null); onInsertTable(); }}
@@ -330,15 +332,15 @@ export default function EditorToolbar({
                   <line x1="9" y1="4" x2="9" y2="20" />
                   <line x1="15" y1="4" x2="15" y2="20" />
                 </svg>
-                <span className="flex-1">Tabla</span>
+                <span className="flex-1">{t("toolbar.table")}</span>
                 <kbd aria-hidden="true" className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
                   /tabla
                 </kbd>
               </button>
             )}
             {([
-              ['chart', 'Gráfica', 'Mod+Alt+G', StatsUpSquare],
-              ['spreadsheet', 'Hoja de cálculo', 'Mod+Alt+U', Table2Columns],
+              ['chart', t('toolbar.chart'), 'Mod+Alt+G', StatsUpSquare],
+              ['spreadsheet', t('toolbar.spreadsheet'), 'Mod+Alt+U', Table2Columns],
             ] as const).map(([kind, label, shortcut, Icon]) => (
               <button
                 key={kind}
@@ -359,14 +361,14 @@ export default function EditorToolbar({
             {onInsertAttachment && (
               <button
                 type="button"
-                aria-label="Imagen o PDF"
+                aria-label={t("toolbar.attachment")}
                 aria-keyshortcuts={formatShortcut("Mod+Alt+A").replace("Cmd", "Meta").replace("Ctrl", "Control")}
                 className="flex items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-hover"
                 onMouseDown={event => event.preventDefault()}
                 onClick={() => { setMenu(null); onInsertAttachment(); }}
               >
                 <MediaImage size={18} className="shrink-0" />
-                <span className="flex-1">Imagen o PDF</span>
+                <span className="flex-1">{t("toolbar.attachment")}</span>
                 <kbd aria-hidden="true" className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
                   {formatShortcut("Mod+Alt+A")}
                 </kbd>
@@ -413,12 +415,12 @@ export default function EditorToolbar({
           </button>
         </Tooltip>
       ))}
-      <Tooltip label="Enlace" shortcut={formatShortcut("Mod+Shift+K")} disabled={dragging || menu === "link"}>
+      <Tooltip label={t("toolbar.link")} shortcut={formatShortcut("Mod+Shift+K")} disabled={dragging || menu === "link"}>
         <button
           ref={linkRef}
           type="button"
           className={railButton}
-          aria-label="Enlace"
+          aria-label={t("toolbar.link")}
           aria-pressed={state.link || menu === "link"}
           aria-expanded={menu === "link"}
           aria-haspopup="true"
@@ -438,12 +440,12 @@ export default function EditorToolbar({
           linkRef.current?.focus();
         }}
       />
-      <Tooltip label="Color de texto" shortcut={formatShortcut("Mod+Shift+H")} disabled={dragging || menu === "color"}>
+      <Tooltip label={t("toolbar.textColor")} shortcut={formatShortcut("Mod+Shift+H")} disabled={dragging || menu === "color"}>
         <button
           ref={colorRef}
           type="button"
           className={railButton}
-          aria-label="Color de texto"
+          aria-label={t("toolbar.textColor")}
           aria-pressed={Boolean(state.color) || menu === "color"}
           aria-expanded={menu === "color"}
           aria-haspopup="true"
@@ -465,13 +467,13 @@ export default function EditorToolbar({
           colorRef.current?.focus();
         }}
       />
-      <Tooltip label="Más opciones de formato" shortcut={formatShortcut("Mod+Alt+M")} disabled={dragging || menu === "more"}>
+      <Tooltip label={t("toolbar.more")} shortcut={formatShortcut("Mod+Alt+M")} disabled={dragging || menu === "more"}>
         <button
           ref={moreRef}
           type="button"
           className={railButton}
           aria-pressed={menu === "more"}
-          aria-label="Más opciones de formato"
+          aria-label={t("toolbar.more")}
           aria-expanded={menu === "more"}
           aria-haspopup="true"
           onMouseDown={(event) => event.preventDefault()}
@@ -484,7 +486,7 @@ export default function EditorToolbar({
         open={menu === "more" && !dragging}
         anchorRef={moreRef}
         align={align}
-        label="Más opciones de formato"
+        label={t("toolbar.more")}
       >
         {secondaryTools.map(({ label, shortcut, icon: Icon, active, disabled, action }) => (
           <Button
@@ -534,6 +536,7 @@ function LinkFields({
   align: "left" | "right";
   onDone: () => void;
 }) {
+  const { t } = useI18n();
   const href = useEditorState({
     editor,
     selector: ({ editor }) => {
@@ -556,14 +559,14 @@ function LinkFields({
   const apply = () => {
     const url = parseLink(draft);
     if (!url) {
-      setError("Usa una dirección http, https o un correo.");
+      setError(t("toolbar.linkInvalid"));
       return;
     }
     editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
     onDone();
   };
   return (
-    <ToolbarPopover open={open} anchorRef={anchorRef} align={align} label="Enlace">
+    <ToolbarPopover open={open} anchorRef={anchorRef} align={align} label={t("toolbar.link")}>
       <form
         className="px-1 py-1"
         onSubmit={(event) => {
@@ -575,12 +578,12 @@ function LinkFields({
           className="mb-1 block px-1 text-[10px] tracking-wide text-muted uppercase"
           htmlFor={inputId}
         >
-          Dirección
+          {t("toolbar.linkAddress")}
         </label>
         <input
           ref={inputRef}
           id={inputId}
-          aria-label="Dirección del enlace"
+          aria-label={t("toolbar.linkAddressAria")}
           aria-invalid={Boolean(error)}
           className="h-8 w-full rounded-md border border-line bg-transparent px-2 text-xs text-ink outline-none focus:border-strong aria-invalid:border-danger"
           placeholder="https://"
@@ -597,7 +600,7 @@ function LinkFields({
         )}
         <div className="mt-1 flex gap-1">
           <Button variant="menu" type="submit">
-            Aplicar enlace
+            {t("toolbar.linkApply")}
           </Button>
           <Button
             variant="menu"
@@ -608,7 +611,7 @@ function LinkFields({
               onDone();
             }}
           >
-            Quitar enlace
+            {t("toolbar.linkRemove")}
           </Button>
         </div>
       </form>

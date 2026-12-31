@@ -1,3 +1,10 @@
+import {
+  DEFAULT_LANGUAGE,
+  translate,
+  type Language,
+  type TranslationKey,
+} from "../../../shared/i18n";
+
 export interface SlashQuery {
   query: string;
   length: number;
@@ -20,140 +27,67 @@ export type SlashCommandId =
   | "noteLink"
   | "date";
 
-export type SlashCommandGroup = "Texto" | "Insertar";
+export type SlashCommandGroupKey = "text" | "insert";
 
 export interface SlashCommandItem {
   id: SlashCommandId;
-  group: SlashCommandGroup;
+  groupKey: SlashCommandGroupKey;
+  group: string;
   label: string;
   description: string;
   keywords: string;
   hint?: string;
 }
 
-export const SLASH_COMMANDS: readonly SlashCommandItem[] = [
-  {
-    id: "heading1",
-    group: "Texto",
-    label: "Título 1",
-    description: "Encabezado principal",
-    keywords: "h1 titulo encabezado grande seccion",
-    hint: "#",
-  },
-  {
-    id: "heading2",
-    group: "Texto",
-    label: "Título 2",
-    description: "Encabezado de sección",
-    keywords: "h2 subtitulo encabezado seccion",
-    hint: "##",
-  },
-  {
-    id: "heading3",
-    group: "Texto",
-    label: "Título 3",
-    description: "Encabezado pequeño",
-    keywords: "h3 subtitulo encabezado pequeno",
-    hint: "###",
-  },
-  {
-    id: "bulletList",
-    group: "Texto",
-    label: "Lista con viñetas",
-    description: "Lista simple de puntos",
-    keywords: "lista vinetas puntos bullets ul",
-    hint: "-",
-  },
-  {
-    id: "orderedList",
-    group: "Texto",
-    label: "Lista numerada",
-    description: "Lista ordenada con números",
-    keywords: "lista numerada numeros pasos ol",
-    hint: "1.",
-  },
-  {
-    id: "taskList",
-    group: "Texto",
-    label: "Lista de tareas",
-    description: "Casillas para marcar pendientes",
-    keywords: "tareas checklist todo check pendiente casilla",
-    hint: "[]",
-  },
-  {
-    id: "blockquote",
-    group: "Texto",
-    label: "Cita",
-    description: "Destaca una frase o apunte",
-    keywords: "cita quote bloque nota",
-    hint: ">",
-  },
-  {
-    id: "codeBlock",
-    group: "Texto",
-    label: "Bloque de código",
-    description: "Fragmento en fuente monoespaciada",
-    keywords: "codigo code snippet pre programacion",
-    hint: "```",
-  },
-  {
-    id: "horizontalRule",
-    group: "Texto",
-    label: "Separador",
-    description: "Línea divisoria horizontal",
-    keywords: "linea separador divisor hr regla",
-    hint: "---",
-  },
-  {
-    id: "table",
-    group: "Insertar",
-    label: "Tabla",
-    description: "Tabla rápida de filas y columnas",
-    keywords: "tabla table filas columnas cuadricula grid",
-  },
-  {
-    id: "chart",
-    group: "Insertar",
-    label: "Gráfica",
-    description: "Gráfica de barras o líneas",
-    keywords: "grafica grafico chart barras lineas datos",
-  },
-  {
-    id: "spreadsheet",
-    group: "Insertar",
-    label: "Hoja de cálculo",
-    description: "Tabla interactiva con fórmulas",
-    keywords: "hoja calculo excel tabla spreadsheet formulas celdas",
-  },
-  {
-    id: "attachment",
-    group: "Insertar",
-    label: "Imagen o PDF",
-    description: "Adjunta una imagen o documento",
-    keywords: "imagen foto pdf archivo adjunto subir documento",
-  },
-  {
-    id: "noteLink",
-    group: "Insertar",
-    label: "Enlace a página",
-    description: "Vincula otra página de tu cuaderno",
-    keywords: "enlace link pagina nota referencia wiki",
-    hint: "[[",
-  },
-  {
-    id: "date",
-    group: "Insertar",
-    label: "Fecha de hoy",
-    description: "Inserta la fecha actual",
-    keywords: "fecha hoy dia calendario date",
-  },
+interface SlashCommandSpec {
+  id: SlashCommandId;
+  groupKey: SlashCommandGroupKey;
+  labelKey: TranslationKey;
+  descKey: TranslationKey;
+  kwKey: TranslationKey;
+  hint?: string;
+}
+
+const SLASH_SPECS: readonly SlashCommandSpec[] = [
+  { id: "heading1", groupKey: "text", labelKey: "slash.heading1.label", descKey: "slash.heading1.desc", kwKey: "slash.heading1.kw", hint: "#" },
+  { id: "heading2", groupKey: "text", labelKey: "slash.heading2.label", descKey: "slash.heading2.desc", kwKey: "slash.heading2.kw", hint: "##" },
+  { id: "heading3", groupKey: "text", labelKey: "slash.heading3.label", descKey: "slash.heading3.desc", kwKey: "slash.heading3.kw", hint: "###" },
+  { id: "bulletList", groupKey: "text", labelKey: "slash.bulletList.label", descKey: "slash.bulletList.desc", kwKey: "slash.bulletList.kw", hint: "-" },
+  { id: "orderedList", groupKey: "text", labelKey: "slash.orderedList.label", descKey: "slash.orderedList.desc", kwKey: "slash.orderedList.kw", hint: "1." },
+  { id: "taskList", groupKey: "text", labelKey: "slash.taskList.label", descKey: "slash.taskList.desc", kwKey: "slash.taskList.kw", hint: "[]" },
+  { id: "blockquote", groupKey: "text", labelKey: "slash.blockquote.label", descKey: "slash.blockquote.desc", kwKey: "slash.blockquote.kw", hint: ">" },
+  { id: "codeBlock", groupKey: "text", labelKey: "slash.codeBlock.label", descKey: "slash.codeBlock.desc", kwKey: "slash.codeBlock.kw", hint: "```" },
+  { id: "horizontalRule", groupKey: "text", labelKey: "slash.horizontalRule.label", descKey: "slash.horizontalRule.desc", kwKey: "slash.horizontalRule.kw", hint: "---" },
+  { id: "table", groupKey: "insert", labelKey: "slash.table.label", descKey: "slash.table.desc", kwKey: "slash.table.kw" },
+  { id: "chart", groupKey: "insert", labelKey: "slash.chart.label", descKey: "slash.chart.desc", kwKey: "slash.chart.kw" },
+  { id: "spreadsheet", groupKey: "insert", labelKey: "slash.spreadsheet.label", descKey: "slash.spreadsheet.desc", kwKey: "slash.spreadsheet.kw" },
+  { id: "attachment", groupKey: "insert", labelKey: "slash.attachment.label", descKey: "slash.attachment.desc", kwKey: "slash.attachment.kw" },
+  { id: "noteLink", groupKey: "insert", labelKey: "slash.noteLink.label", descKey: "slash.noteLink.desc", kwKey: "slash.noteLink.kw", hint: "[[" },
+  { id: "date", groupKey: "insert", labelKey: "slash.date.label", descKey: "slash.date.desc", kwKey: "slash.date.kw" },
 ];
+
+export function getSlashCommands(language: Language = DEFAULT_LANGUAGE): SlashCommandItem[] {
+  return SLASH_SPECS.map((spec) => ({
+    id: spec.id,
+    groupKey: spec.groupKey,
+    group: translate(
+      language,
+      spec.groupKey === "text" ? "slash.group.text" : "slash.group.insert",
+    ),
+    label: translate(language, spec.labelKey),
+    description: translate(language, spec.descKey),
+    keywords: translate(language, spec.kwKey),
+    hint: spec.hint,
+  }));
+}
+
+export const SLASH_COMMANDS: readonly SlashCommandItem[] = getSlashCommands(DEFAULT_LANGUAGE);
 
 const normalize = (value: string) =>
   value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("es");
+    .toLowerCase();
 
 /**
  * Matches a `/` command trigger at the start of a block or right after whitespace.
@@ -169,24 +103,33 @@ export function findSlashQuery(textBefore: string): SlashQuery | null {
   return { query, length: textBefore.length - start };
 }
 
-export function filterSlashCommands(query: string): SlashCommandItem[] {
+export function filterSlashCommands(
+  query: string,
+  language: Language = DEFAULT_LANGUAGE,
+): SlashCommandItem[] {
+  const commands = getSlashCommands(language);
   const search = normalize(query.trim());
-  if (!search) return [...SLASH_COMMANDS];
+  if (!search) return commands;
   const tokens = search.split(/\s+/u).filter(Boolean);
 
-  return SLASH_COMMANDS.map((item, index) => {
-    const label = normalize(item.label);
-    const haystack = normalize(`${item.label} ${item.description} ${item.keywords}`);
-    if (!tokens.every((token) => haystack.includes(token))) return null;
-    const score = label.startsWith(search)
-      ? 0
-      : label.includes(search)
-        ? 1
-        : normalize(item.keywords).split(" ").some((k) => k.startsWith(search))
-          ? 2
-          : 3;
-    return { item, score, index };
-  })
+  return commands
+    .map((item, index) => {
+      const label = normalize(item.label);
+      const haystack = normalize(
+        `${item.label} ${item.description} ${item.keywords}`,
+      );
+      if (!tokens.every((token) => haystack.includes(token))) return null;
+      const score = label.startsWith(search)
+        ? 0
+        : label.includes(search)
+          ? 1
+          : normalize(item.keywords)
+                .split(" ")
+                .some((k) => k.startsWith(search))
+            ? 2
+            : 3;
+      return { item, score, index };
+    })
     .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
     .sort((a, b) => a.score - b.score || a.index - b.index)
     .map((entry) => entry.item);

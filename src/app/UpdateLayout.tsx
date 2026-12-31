@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { Button } from '../shared/ui/ui';
+import { useI18n } from '../shared/i18n';
 import { Download } from '../shared/ui/icons';
 import { DESKTOP_RELEASES_URL } from '../features/desktop/downloads';
 import { activateWebUpdate, watchWebUpdate } from './pwa/update';
@@ -8,6 +9,7 @@ import { activateWebUpdate, watchWebUpdate } from './pwa/update';
 type Update = { version?: string; manual?: boolean; apply: () => Promise<void> };
 
 export default function UpdateLayout({ children, beforeApply }: { children: ReactNode; beforeApply: () => Promise<void> }) {
+  const { t } = useI18n();
   const [update, setUpdate] = useState<Update | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -85,11 +87,11 @@ export default function UpdateLayout({ children, beforeApply }: { children: Reac
     try {
       if (!update.manual) {
         try { await beforeApply(); }
-        catch { throw new Error('No se pudo guardar el cuaderno en este dispositivo. Reintenta el guardado antes de actualizar.'); }
+        catch { throw new Error(t('update.flushError')); }
       }
       await update.apply();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'No se pudo actualizar la app. Reintenta.');
+      setError(reason instanceof Error ? reason.message : t('update.applyError'));
       setDismissed(false);
     } finally { setBusy(false); }
   };
@@ -97,23 +99,23 @@ export default function UpdateLayout({ children, beforeApply }: { children: Reac
   return (
     <div ref={layoutRef} className="flex h-dvh flex-col overflow-hidden">
       {update && (
-        <section aria-label="Actualización de la app" className={`shrink-0 border-b border-line px-3 py-2 sm:px-5 ${dismissed ? 'bg-surface' : 'border-b-2 border-b-primary bg-update'}`}>
+        <section aria-label={t('update.sectionAria')} className={`shrink-0 border-b border-line px-3 py-2 sm:px-5 ${dismissed ? 'bg-surface' : 'border-b-2 border-b-primary bg-update'}`}>
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
             {!dismissed && (
               <div role="status" className="mr-auto text-sm text-ink">
-                <strong>Nueva versión disponible{update.version && ` · ${update.version}`}</strong>
-                {update.manual && <span className="block text-xs">Descarga el nuevo instalador para Debian.</span>}
+                <strong>{t('update.available')}{update.version && ` · ${update.version}`}</strong>
+                {update.manual && <span className="block text-xs">{t('update.manualDebian')}</span>}
               </div>
             )}
             <Button ref={actionRef} variant="primary" disabled={busy} onClick={() => void apply()}>
-              <Download size={16} aria-hidden="true" /> {busy ? 'Actualizando…' : 'Actualizar app'}
+              <Download size={16} aria-hidden="true" /> {busy ? t('update.updating') : t('update.action')}
             </Button>
             {!dismissed && !busy && (
-              <Button variant="text" onClick={() => { setDismissed(true); actionRef.current?.focus(); }}>Ahora no</Button>
+              <Button variant="text" onClick={() => { setDismissed(true); actionRef.current?.focus(); }}>{t('update.later')}</Button>
             )}
           </div>
           {error && !dismissed && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
-          {busy && <span role="status" className="sr-only">Actualizando la app…</span>}
+          {busy && <span role="status" className="sr-only">{t('update.updatingSr')}</span>}
         </section>
       )}
       <div className="min-h-0 flex-1 overflow-auto" data-app-content inert={busy}>{children}</div>

@@ -2,7 +2,8 @@ import { useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Editor } from "@tiptap/react";
 import type { Note } from "../../workspace/model/notes";
-import { noteTitle, type NoteLinkQuery } from "./note-links";
+import { useI18n } from "../../../shared/i18n";
+import { type NoteLinkQuery } from "./note-links";
 
 interface Suggestion extends NoteLinkQuery {
   from: number;
@@ -24,6 +25,7 @@ export default function NoteLinkMenu({
   activeIndex,
   onPick,
 }: Props) {
+  const { t } = useI18n();
   const [box, setBox] = useState<{ left: number; top: number } | null>(null);
   useLayoutEffect(() => {
     const place = () => {
@@ -42,12 +44,14 @@ export default function NoteLinkMenu({
   return createPortal(
     <div
       role="listbox"
-      aria-label="Páginas para enlazar"
+      aria-label={t("editor.linkMenuAria")}
       className="fixed z-50 w-60 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-lg shadow-black/10"
       style={{ left: box.left, top: box.top }}
     >
       {notes.length === 0 ? (
-        <p className="px-2 py-2 text-xs text-muted">No hay páginas con ese título</p>
+        <p className="px-2 py-2 text-xs text-muted">
+          {t("editor.linkMenuEmpty")}
+        </p>
       ) : (
         notes.map((note, index) => (
           <button
@@ -59,7 +63,7 @@ export default function NoteLinkMenu({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPick(note)}
           >
-            {noteTitle(note.title)}
+            {note.title.trim() || t("common.untitled")}
           </button>
         ))
       )}

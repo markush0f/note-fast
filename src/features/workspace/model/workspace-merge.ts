@@ -57,10 +57,12 @@ export function mergeWorkspaces(base: Workspace, local: Workspace, remote: Works
   const validIds = new Set(notebooks.filter(book => !book.deletedAt).map(book => book.id));
   const defaultId = notebooks.find(book => !book.deletedAt)?.id;
   const normalized = notes.map(note => validIds.has(note.notebookId) || !defaultId ? note : { ...note, notebookId: defaultId });
+  const language = local.language === base.language ? remote.language : local.language;
   return {
     version: 4, notes: normalized, notebooks,
     theme: same(local.theme, base.theme) ? remote.theme : local.theme,
     editorSpacing: local.editorSpacing === base.editorSpacing ? remote.editorSpacing : local.editorSpacing,
     toolbarPosition: same(local.toolbarPosition, base.toolbarPosition) ? remote.toolbarPosition : local.toolbarPosition,
+    ...(language !== undefined ? { language } : {}),
   };
 }

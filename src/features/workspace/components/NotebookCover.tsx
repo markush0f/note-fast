@@ -24,6 +24,7 @@ import {
 import { Button } from '../../../shared/ui/ui';
 import Tooltip from '../../../shared/ui/Tooltip';
 import { formatShortcut } from '../../../shared/lib/shortcuts';
+import { useI18n } from '../../../shared/i18n';
 
 const WIDGET_PREFS_KEY = 'ntbk:cover-widgets:v1';
 
@@ -63,6 +64,7 @@ function saveWidgetPrefs(prefs: WidgetPrefs) {
 }
 
 function MiniChartPreview({ chart }: { chart: ChartBlockData }) {
+  const { t } = useI18n();
   const values = chart.rows.slice(0, 7).map(r => Math.max(0, r.values[0] ?? 0));
   const max = Math.max(...values, 1);
   const color = chart.series[0]?.color || 'var(--color-primary)';
@@ -72,9 +74,9 @@ function MiniChartPreview({ chart }: { chart: ChartBlockData }) {
       <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-muted">
         <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-secondary">
           <StatsUpSquare size={13} className="shrink-0 text-primary" />
-          <span className="truncate">{chart.title || 'Gráfica'}</span>
+          <span className="truncate">{chart.title || t('cover.chartBadge')}</span>
         </span>
-        <span className="shrink-0 tabular-nums">{chart.rows.length} puntos</span>
+        <span className="shrink-0 tabular-nums">{t('cover.chartPoints', { count: chart.rows.length })}</span>
       </div>
       {chart.type === 'line' ? (
         <svg viewBox="0 0 200 48" className="h-12 w-full overflow-visible" aria-hidden="true">
@@ -117,6 +119,7 @@ function MiniChartPreview({ chart }: { chart: ChartBlockData }) {
 }
 
 function MiniSpreadsheetPreview({ sheet }: { sheet: SpreadsheetBlockData }) {
+  const { t } = useI18n();
   const rows = spreadsheetMiniRows(sheet);
   if (!rows.length) return null;
   const [header, ...body] = rows;
@@ -125,7 +128,7 @@ function MiniSpreadsheetPreview({ sheet }: { sheet: SpreadsheetBlockData }) {
       <div className="flex items-center justify-between gap-2 border-b border-line/70 bg-subtle px-3 py-1.5 text-[11px] text-muted">
         <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-secondary">
           <Table2Columns size={13} className="shrink-0 text-primary" />
-          <span className="truncate">{sheet.title || 'Hoja de cálculo'}</span>
+          <span className="truncate">{sheet.title || t('toolbar.spreadsheet')}</span>
         </span>
         <span className="shrink-0">{sheet.preview.sheetName}</span>
       </div>
@@ -154,6 +157,7 @@ function MiniSpreadsheetPreview({ sheet }: { sheet: SpreadsheetBlockData }) {
 }
 
 function MiniTaskPreview({ insight }: { insight: NoteInsight }) {
+  const { t } = useI18n();
   const preview = insight.tasks.slice(0, 3);
   if (!preview.length) return null;
   const done = insight.tasks.length - insight.openTasks;
@@ -162,7 +166,7 @@ function MiniTaskPreview({ insight }: { insight: NoteInsight }) {
       <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5 font-medium text-secondary">
           <TaskList size={13} className="text-primary" />
-          Lista de tareas
+          {t('toolbar.taskList')}
         </span>
         <span className="tabular-nums">{done}/{insight.tasks.length}</span>
       </div>
@@ -205,6 +209,7 @@ export default function NotebookCover({
   onSelectNotebook,
   onToggleFavorite,
 }: Props) {
+  const { language, t } = useI18n();
   const [iconPickerOpen, setIconPickerOpen] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [widgets, setWidgets] = useState<WidgetPrefs>(loadWidgetPrefs);
@@ -289,17 +294,17 @@ export default function NotebookCover({
   const hasRightRail = widgets.favorites || widgets.tasks || (widgets.notebooks && otherNotebooks.length > 0);
 
   return (
-    <main className="min-h-0 flex-1 overflow-y-auto bg-surface" aria-label={`Portada del cuaderno ${notebook.name}`}>
+    <main className="min-h-0 flex-1 overflow-y-auto bg-surface" aria-label={t('cover.aria', { name: notebook.name })}>
       <div className="mx-auto w-full max-w-[1440px] px-5 py-7 sm:px-8 sm:py-9 lg:px-12">
         {/* Flush editorial header — no floating hero box or decorative blur */}
         <header className="border-b border-line pb-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 flex-1 items-start gap-4">
-              <Tooltip label="Cambiar icono del cuaderno">
+              <Tooltip label={t('cover.changeIcon')}>
                 <button
                   type="button"
                   className="mt-0.5 flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-subtle text-primary transition-colors hover:border-strong hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
-                  aria-label="Cambiar icono del cuaderno"
+                  aria-label={t('cover.changeIcon')}
                   onClick={() => setIconPickerOpen(true)}
                 >
                   {notebook.icon ? <ItemIcon icon={notebook.icon} kind="notebook" size={26} /> : <Book size={26} />}
@@ -307,18 +312,18 @@ export default function NotebookCover({
               </Tooltip>
               <div className="min-w-0 flex-1">
                 <input
-                  aria-label="Nombre del cuaderno"
+                  aria-label={t('cover.namePlaceholder')}
                   value={notebook.name}
                   maxLength={120}
-                  placeholder="Nombre del cuaderno"
+                  placeholder={t('cover.namePlaceholder')}
                   onChange={event => onChange({ name: event.target.value })}
                   className="w-full bg-transparent text-[26px] leading-[1.15] font-semibold tracking-[-0.025em] text-ink outline-none placeholder:text-faint sm:text-[32px]"
                 />
                 <textarea
-                  aria-label="Descripción del cuaderno"
+                  aria-label={t('cover.descriptionAria')}
                   value={notebook.description}
                   maxLength={500}
-                  placeholder="Añade un propósito o contexto breve para este cuaderno…"
+                  placeholder={t('cover.descriptionPlaceholder')}
                   rows={1}
                   onChange={event => onChange({ description: event.target.value })}
                   className="mt-1.5 w-full resize-none bg-transparent text-sm leading-6 text-secondary outline-none placeholder:text-muted"
@@ -326,18 +331,18 @@ export default function NotebookCover({
                 <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted tabular-nums">
                   <span className="inline-flex items-center gap-1.5">
                     <EditPencil size={13} />
-                    {enriched.length} {enriched.length === 1 ? 'página' : 'páginas'}
+                    {enriched.length} {enriched.length === 1 ? t('cover.pageOne') : t('cover.pageMany')}
                   </span>
                   {totalOpenTasks > 0 && (
                     <span className="inline-flex items-center gap-1.5">
                       <TaskList size={13} />
-                      {totalOpenTasks} {totalOpenTasks === 1 ? 'tarea pendiente' : 'tareas pendientes'}
+                      {totalOpenTasks} {totalOpenTasks === 1 ? t('cover.openTaskOne') : t('cover.openTaskMany')}
                     </span>
                   )}
                   {totalDataBlocks > 0 && (
                     <span className="inline-flex items-center gap-1.5">
                       <Table2Columns size={13} />
-                      {totalDataBlocks} {totalDataBlocks === 1 ? 'bloque de datos' : 'bloques de datos'}
+                      {totalDataBlocks} {totalDataBlocks === 1 ? t('cover.dataBlockOne') : t('cover.dataBlockMany')}
                     </span>
                   )}
                 </div>
@@ -345,7 +350,7 @@ export default function NotebookCover({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <Tooltip label="Personalizar widgets" shortcut={formatShortcut("Mod+Alt+W")}>
+              <Tooltip label={t('cover.customizeWidgets')} shortcut={formatShortcut("Mod+Alt+W")}>
                 <button
                   type="button"
                   aria-expanded={customizeOpen}
@@ -353,13 +358,13 @@ export default function NotebookCover({
                   className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-secondary transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
                 >
                   <Settings size={14} />
-                  Widgets
+                  {t('cover.widgets')}
                 </button>
               </Tooltip>
-              <Tooltip label="Nueva página" shortcut={formatShortcut("Mod+Alt+N")}>
+              <Tooltip label={t('app.newPage')} shortcut={formatShortcut("Mod+Alt+N")}>
                 <Button variant="primary" onClick={onNewNote}>
                   <Plus size={15} />
-                  Nueva página
+                  {t('app.newPage')}
                 </Button>
               </Tooltip>
             </div>
@@ -368,21 +373,21 @@ export default function NotebookCover({
           {customizeOpen && (
             <div
               className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-line bg-subtle px-4 py-2.5 text-xs text-secondary"
-              aria-label="Personalizar widgets de acceso rápido"
+              aria-label={t('cover.customizeWidgetsAria')}
             >
-              <span className="font-medium text-ink">Mostrar en el panel lateral:</span>
+              <span className="font-medium text-ink">{t('cover.showInRail')}</span>
               <label className="inline-flex cursor-pointer items-center gap-1.5">
                 <input type="checkbox" checked={widgets.favorites} onChange={() => toggleWidget('favorites')} className="accent-primary" />
-                Favoritas
+                {t('cover.favorites')}
               </label>
               <label className="inline-flex cursor-pointer items-center gap-1.5">
                 <input type="checkbox" checked={widgets.tasks} onChange={() => toggleWidget('tasks')} className="accent-primary" />
-                Tareas pendientes
+                {t('cover.pendingTasks')}
               </label>
               {otherNotebooks.length > 0 && (
                 <label className="inline-flex cursor-pointer items-center gap-1.5">
                   <input type="checkbox" checked={widgets.notebooks} onChange={() => toggleWidget('notebooks')} className="accent-primary" />
-                  Otros cuadernos
+                  {t('cover.otherNotebooks')}
                 </label>
               )}
             </div>
@@ -396,8 +401,8 @@ export default function NotebookCover({
             {lead && (
               <section aria-labelledby="cover-continue">
                 <div className="mb-3 flex items-baseline justify-between">
-                  <h2 id="cover-continue" className="text-[13px] font-semibold text-ink">Continuar trabajando</h2>
-                  <span className="text-xs text-muted tabular-nums">{formatRelativeDate(lead.note.updatedAt)}</span>
+                  <h2 id="cover-continue" className="text-[13px] font-semibold text-ink">{t('cover.continueWorking')}</h2>
+                  <span className="text-xs text-muted tabular-nums">{formatRelativeDate(lead.note.updatedAt, Date.now(), language)}</span>
                 </div>
 
                 {/* Lead Note — rich live preview of prose, charts, spreadsheets or tasks */}
@@ -410,13 +415,13 @@ export default function NotebookCover({
                     >
                       <ItemIcon icon={lead.note.icon} kind="note" size={18} className="shrink-0 text-primary" />
                       <span className="truncate text-base font-semibold tracking-[-0.015em] text-ink group-hover:text-primary">
-                        {lead.note.title || 'Sin título'}
+                        {lead.note.title || t('common.untitled')}
                       </span>
                     </button>
                     {onToggleFavorite && (
                       <button
                         type="button"
-                        aria-label={lead.note.favorite ? 'Quitar de favoritas' : 'Anclar en favoritas'}
+                        aria-label={lead.note.favorite ? t('note.removeFavorite') : t('cover.pinFavorite')}
                         onClick={() => onToggleFavorite(lead.note.id)}
                         className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded text-muted hover:bg-hover hover:text-ink"
                       >
@@ -435,7 +440,7 @@ export default function NotebookCover({
                         {lead.insight.excerpt}
                       </p>
                     ) : (
-                      <p className="text-sm text-muted">Página lista para seguir escribiendo.</p>
+                      <p className="text-sm text-muted">{t('cover.readyToWrite')}</p>
                     )}
                     {lead.insight.spreadsheets[0] && <MiniSpreadsheetPreview sheet={lead.insight.spreadsheets[0]} />}
                     {!lead.insight.spreadsheets[0] && lead.insight.charts[0] && <MiniChartPreview chart={lead.insight.charts[0]} />}
@@ -457,29 +462,29 @@ export default function NotebookCover({
                           <div className="flex items-center justify-between gap-2">
                             <span className="flex min-w-0 items-center gap-2">
                               <ItemIcon icon={note.icon} kind="note" size={15} className="shrink-0 text-muted" />
-                              <span className="truncate text-[13px] font-medium text-ink">{note.title || 'Sin título'}</span>
+                              <span className="truncate text-[13px] font-medium text-ink">{note.title || t('common.untitled')}</span>
                             </span>
-                            <span className="shrink-0 text-[11px] text-muted tabular-nums">{formatRelativeDate(note.updatedAt)}</span>
+                            <span className="shrink-0 text-[11px] text-muted tabular-nums">{formatRelativeDate(note.updatedAt, Date.now(), language)}</span>
                           </div>
                           <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-secondary">
-                            {insight.excerpt || 'Sin texto todavía'}
+                            {insight.excerpt || t('cover.noTextYet')}
                           </p>
                         </div>
                         {(insight.spreadsheets.length > 0 || insight.charts.length > 0 || insight.openTasks > 0) && (
                           <div className="mt-2.5 flex flex-wrap gap-2 text-[11px] text-muted">
                             {insight.spreadsheets.length > 0 && (
                               <span className="inline-flex items-center gap-1 rounded bg-subtle px-1.5 py-0.5 text-secondary">
-                                <Table2Columns size={11} />Hoja
+                                <Table2Columns size={11} />{t('cover.sheetBadge')}
                               </span>
                             )}
                             {insight.charts.length > 0 && (
                               <span className="inline-flex items-center gap-1 rounded bg-subtle px-1.5 py-0.5 text-secondary">
-                                <StatsUpSquare size={11} />Gráfica
+                                <StatsUpSquare size={11} />{t('cover.chartBadge')}
                               </span>
                             )}
                             {insight.openTasks > 0 && (
                               <span className="inline-flex items-center gap-1 rounded bg-subtle px-1.5 py-0.5 text-secondary tabular-nums">
-                                <TaskList size={11} />{insight.openTasks} {insight.openTasks === 1 ? 'tarea' : 'tareas'}
+                                <TaskList size={11} />{insight.openTasks} {insight.openTasks === 1 ? t('cover.taskOne') : t('cover.taskMany')}
                               </span>
                             )}
                           </div>
@@ -494,13 +499,13 @@ export default function NotebookCover({
             {/* Dense scannable notebook index */}
             <section aria-labelledby="cover-recent">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h2 id="cover-recent" className="text-[13px] font-semibold text-ink">Páginas de este cuaderno</h2>
+                <h2 id="cover-recent" className="text-[13px] font-semibold text-ink">{t('cover.pagesInNotebook')}</h2>
                 {enriched.length > 0 && (
-                  <div className="inline-flex rounded-md border border-line bg-subtle p-0.5 text-xs" role="tablist" aria-label="Filtrar páginas">
+                  <div className="inline-flex rounded-md border border-line bg-subtle p-0.5 text-xs" role="tablist" aria-label={t('cover.filterPages')}>
                     {([
-                      ['all', 'Todas'],
-                      ['data', 'Con datos'],
-                      ['tasks', 'Tareas'],
+                      ['all', t('cover.filterAll')],
+                      ['data', t('cover.filterData')],
+                      ['tasks', t('cover.filterTasks')],
                     ] as const).map(([key, label]) => (
                       <button
                         key={key}
@@ -519,15 +524,15 @@ export default function NotebookCover({
 
               {enriched.length === 0 ? (
                 <div className="flex flex-col items-start gap-3 rounded-xl border border-dashed border-line bg-subtle/40 px-5 py-7">
-                  <p className="text-sm text-secondary">Este cuaderno aún está vacío. Crea una página para empezar.</p>
+                  <p className="text-sm text-secondary">{t('cover.emptyNotebook')}</p>
                   <Button variant="primary" onClick={onNewNote}>
                     <Plus size={15} />
-                    Crear primera página
+                    {t('cover.createFirstPage')}
                   </Button>
                 </div>
               ) : filteredIndex.length === 0 ? (
                 <p className="rounded-lg border border-line px-4 py-6 text-center text-xs text-muted">
-                  No hay páginas que coincidan con este filtro.
+                  {t('cover.noFilterMatches')}
                 </p>
               ) : (
                 <div className="divide-y divide-line border-y border-line">
@@ -541,7 +546,7 @@ export default function NotebookCover({
                         <ItemIcon icon={note.icon} kind="note" size={16} className="shrink-0 text-muted group-hover:text-primary" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[13px] font-medium text-ink">
-                            {note.title || 'Sin título'}
+                            {note.title || t('common.untitled')}
                           </span>
                           {insight.excerpt && (
                             <span className="block truncate text-xs text-muted">{insight.excerpt}</span>
@@ -550,16 +555,16 @@ export default function NotebookCover({
                         <span className="hidden shrink-0 items-center gap-2 text-[11px] text-muted sm:inline-flex">
                           {insight.spreadsheets.length > 0 && <Table2Columns size={13} />}
                           {insight.charts.length > 0 && <StatsUpSquare size={13} />}
-                          {insight.openTasks > 0 && <span className="tabular-nums">{insight.openTasks} pend.</span>}
+                          {insight.openTasks > 0 && <span className="tabular-nums">{t('cover.pendingShort', { count: insight.openTasks })}</span>}
                         </span>
                         <span className="hidden shrink-0 text-xs text-muted tabular-nums sm:block">
-                          {formatRelativeDate(note.updatedAt)}
+                          {formatRelativeDate(note.updatedAt, Date.now(), language)}
                         </span>
                       </button>
                       {onToggleFavorite && (
                         <button
                           type="button"
-                          aria-label={note.favorite ? `Quitar ${note.title || 'página'} de favoritas` : `Anclar ${note.title || 'página'} en favoritas`}
+                          aria-label={note.favorite ? t('cover.unpinPageAria', { title: note.title || t('common.page').toLowerCase() }) : t('cover.pinPageAria', { title: note.title || t('common.page').toLowerCase() })}
                           onClick={() => onToggleFavorite(note.id)}
                           className={`inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded transition-opacity ${note.favorite ? 'text-primary opacity-100' : 'text-muted opacity-0 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100'}`}
                         >
@@ -575,11 +580,11 @@ export default function NotebookCover({
 
           {/* Right column: Customizable Quick-Access Widgets */}
           {hasRightRail && (
-            <aside className="space-y-6 lg:border-l lg:border-line lg:pl-7" aria-label="Acceso rápido">
+            <aside className="space-y-6 lg:border-l lg:border-line lg:pl-7" aria-label={t('cover.quickAccess')}>
               {widgets.favorites && (
                 <section aria-labelledby="cover-favorites">
                   <div className="mb-2.5 flex items-center justify-between">
-                    <h2 id="cover-favorites" className="text-[13px] font-semibold text-ink">Favoritas</h2>
+                    <h2 id="cover-favorites" className="text-[13px] font-semibold text-ink">{t('cover.favorites')}</h2>
                     {favorites.length > 0 && (
                       <span className="text-xs text-muted tabular-nums">{favorites.length}</span>
                     )}
@@ -594,7 +599,7 @@ export default function NotebookCover({
                             className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-[13px] text-ink transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
                           >
                             <ItemIcon icon={note.icon} kind="note" size={15} className="shrink-0 text-primary" />
-                            <span className="min-w-0 flex-1 truncate">{note.title || 'Sin título'}</span>
+                            <span className="min-w-0 flex-1 truncate">{note.title || t('common.untitled')}</span>
                             <Star size={12} fill="currentColor" className="shrink-0 text-primary/70" />
                           </button>
                         </li>
@@ -602,7 +607,7 @@ export default function NotebookCover({
                     </ul>
                   ) : (
                     <p className="text-xs leading-5 text-muted">
-                      Marca cualquier página con estrella para tenerla anclada aquí.
+                      {t('cover.favoritesHint')}
                     </p>
                   )}
                 </section>
@@ -611,7 +616,7 @@ export default function NotebookCover({
               {widgets.tasks && (
                 <section aria-labelledby="cover-tasks" className={widgets.favorites ? 'border-t border-line pt-5' : ''}>
                   <div className="mb-2.5 flex items-center justify-between">
-                    <h2 id="cover-tasks" className="text-[13px] font-semibold text-ink">Tareas pendientes</h2>
+                    <h2 id="cover-tasks" className="text-[13px] font-semibold text-ink">{t('cover.pendingTasks')}</h2>
                     {totalOpenTasks > 0 && (
                       <span className="text-xs text-muted tabular-nums">{totalOpenTasks}</span>
                     )}
@@ -628,7 +633,7 @@ export default function NotebookCover({
                             <span className="mt-1 size-3 shrink-0 rounded-xs border border-strong/70" aria-hidden="true" />
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-xs text-ink">{item.text}</span>
-                              <span className="block truncate text-[11px] text-muted">{item.note.title || 'Sin título'}</span>
+                              <span className="block truncate text-[11px] text-muted">{item.note.title || t('common.untitled')}</span>
                             </span>
                           </button>
                         </li>
@@ -636,7 +641,7 @@ export default function NotebookCover({
                     </ul>
                   ) : (
                     <p className="text-xs leading-5 text-muted">
-                      Sin tareas pendientes en este cuaderno.
+                      {t('cover.noPendingTasks')}
                     </p>
                   )}
                 </section>
@@ -644,7 +649,7 @@ export default function NotebookCover({
 
               {widgets.notebooks && otherNotebooks.length > 0 && onSelectNotebook && (
                 <section aria-labelledby="cover-notebooks" className="border-t border-line pt-5">
-                  <h2 id="cover-notebooks" className="mb-2.5 text-[13px] font-semibold text-ink">Otros cuadernos</h2>
+                  <h2 id="cover-notebooks" className="mb-2.5 text-[13px] font-semibold text-ink">{t('cover.otherNotebooks')}</h2>
                   <ul className="space-y-1">
                     {otherNotebooks.slice(0, 6).map(book => (
                       <li key={book.id}>

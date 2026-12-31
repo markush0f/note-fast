@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { Trash } from "../../../shared/ui/icons";
+import { useI18n } from "../../../shared/i18n";
 
 interface Props {
   editor: Editor;
@@ -24,6 +25,7 @@ function findActiveTableElement(editor: Editor): HTMLElement | null {
 }
 
 export default function TableControls({ editor }: Props) {
+  const { t } = useI18n();
   const barRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ left: number; top: number } | null>(null);
 
@@ -129,7 +131,7 @@ export default function TableControls({ editor }: Props) {
     <div
       ref={barRef}
       role="toolbar"
-      aria-label="Controles de tabla"
+      aria-label={t("table.controlsAria")}
       className="motion-menu fixed z-40 flex max-w-[calc(100vw-1rem)] flex-wrap items-center gap-0.5 border border-strong bg-surface/95 p-0.5 text-ink shadow-lg shadow-black/20 backdrop-blur-md"
       style={{ left: box.left, top: box.top }}
       onMouseDown={(event) => event.preventDefault()}
@@ -137,32 +139,32 @@ export default function TableControls({ editor }: Props) {
       <button
         type="button"
         className={barButtonClass}
-        title="Insertar fila arriba"
-        aria-label="Insertar fila arriba"
+        title={t("table.addRowBeforeAria")}
+        aria-label={t("table.addRowBeforeAria")}
         disabled={!state.canAddRowBefore}
         onClick={() => editor.chain().focus().addRowBefore().run()}
       >
-        + Fila ↑
+        {t("table.addRowBefore")}
       </button>
       <button
         type="button"
         className={barButtonClass}
-        title="Insertar fila abajo"
-        aria-label="Insertar fila abajo"
+        title={t("table.addRowAfterAria")}
+        aria-label={t("table.addRowAfterAria")}
         disabled={!state.canAddRowAfter}
         onClick={() => editor.chain().focus().addRowAfter().run()}
       >
-        + Fila ↓
+        {t("table.addRowAfter")}
       </button>
       <button
         type="button"
         className={barButtonClass}
-        title="Eliminar fila actual"
-        aria-label="Eliminar fila"
+        title={t("table.deleteRowAria")}
+        aria-label={t("table.deleteRowAria")}
         disabled={!state.canDeleteRow}
         onClick={() => editor.chain().focus().deleteRow().run()}
       >
-        − Fila
+        {t("table.deleteRow")}
       </button>
 
       <span className="mx-0.5 h-4 w-px bg-line" aria-hidden="true" />
@@ -170,32 +172,32 @@ export default function TableControls({ editor }: Props) {
       <button
         type="button"
         className={barButtonClass}
-        title="Insertar columna a la izquierda"
-        aria-label="Insertar columna izquierda"
+        title={t("table.addColBeforeAria")}
+        aria-label={t("table.addColBeforeAria")}
         disabled={!state.canAddColBefore}
         onClick={() => editor.chain().focus().addColumnBefore().run()}
       >
-        + Col ←
+        {t("table.addColBefore")}
       </button>
       <button
         type="button"
         className={barButtonClass}
-        title="Insertar columna a la derecha"
-        aria-label="Insertar columna derecha"
+        title={t("table.addColAfterAria")}
+        aria-label={t("table.addColAfterAria")}
         disabled={!state.canAddColAfter}
         onClick={() => editor.chain().focus().addColumnAfter().run()}
       >
-        + Col →
+        {t("table.addColAfter")}
       </button>
       <button
         type="button"
         className={barButtonClass}
-        title="Eliminar columna actual"
-        aria-label="Eliminar columna"
+        title={t("table.deleteColAria")}
+        aria-label={t("table.deleteColAria")}
         disabled={!state.canDeleteCol}
         onClick={() => editor.chain().focus().deleteColumn().run()}
       >
-        − Col
+        {t("table.deleteCol")}
       </button>
 
       <span className="mx-0.5 h-4 w-px bg-line" aria-hidden="true" />
@@ -203,23 +205,23 @@ export default function TableControls({ editor }: Props) {
       <button
         type="button"
         className={barButtonClass}
-        title="Alternar fila de encabezado"
-        aria-label="Fila de encabezado"
+        title={t("table.headerRowAria")}
+        aria-label={t("table.headerRowAria")}
         aria-pressed={state.headerActive}
         disabled={!state.canToggleHeader}
         onClick={() => editor.chain().focus().toggleHeaderRow().run()}
       >
-        Encabezado
+        {t("table.headerRow")}
       </button>
       {canMergeOrSplit && (
         <button
           type="button"
           className={barButtonClass}
-          title={state.canMerge ? "Combinar celdas seleccionadas" : "Dividir celda"}
-          aria-label={state.canMerge ? "Combinar celdas" : "Dividir celda"}
+          title={state.canMerge ? t("table.mergeAria") : t("table.splitAria")}
+          aria-label={state.canMerge ? t("table.mergeAria") : t("table.splitAria")}
           onClick={() => editor.chain().focus().mergeOrSplit().run()}
         >
-          {state.canMerge ? "Combinar" : "Dividir"}
+          {state.canMerge ? t("table.merge") : t("table.split")}
         </button>
       )}
 
@@ -228,8 +230,8 @@ export default function TableControls({ editor }: Props) {
       <button
         type="button"
         className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center text-muted transition-colors hover:bg-danger-soft hover:text-danger focus-visible:outline-2 focus-visible:outline-strong"
-        title="Eliminar tabla"
-        aria-label="Eliminar tabla"
+        title={t("table.deleteTable")}
+        aria-label={t("table.deleteTable")}
         onClick={() => editor.chain().focus().deleteTable().run()}
       >
         <Trash size={14} />

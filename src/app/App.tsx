@@ -61,6 +61,13 @@ import Tooltip from "../shared/ui/Tooltip";
 import EditorErrorBoundary from "../features/editor/components/EditorErrorBoundary";
 import { downloadWorkspace } from "../features/workspace/export/backup";
 import { applyTheme, getInitialTheme } from "../shared/theme/theme";
+import {
+  I18nProvider,
+  applyLanguage,
+  createTranslator,
+  getInitialLanguage,
+  type Language,
+} from "../shared/i18n";
 import type { ItemTarget } from "../features/workspace/icons/item-icons";
 import { DEFAULT_TOOLBAR_POSITION } from "../features/editor/toolbar/editor-layout";
 import UpdateLayout from './UpdateLayout';
@@ -102,6 +109,7 @@ export default function App() {
   const [trashOpen, setTrashOpen] = useState(false);
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [initialTheme] = useState(getInitialTheme);
+  const [preferredLanguage, setPreferredLanguage] = useState<Language>(getInitialLanguage);
   const theme = workspace.theme ?? initialTheme;
   const editorSpacing = workspace.editorSpacing ?? DEFAULT_EDITOR_SPACING;
   const [activeNotebookId, setActiveNotebookId] = useState<string | null>(null);
@@ -116,6 +124,15 @@ export default function App() {
   const [moveNotebookId, setMoveNotebookId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const language = loaded ? (workspace.language ?? preferredLanguage) : preferredLanguage;
+  const t = useMemo(() => createTranslator(language), [language]);
+  const changeLanguage = useCallback((next: Language) => {
+    setPreferredLanguage(next);
+    applyLanguage(next);
+    if (loaded) {
+      setWorkspace((previous) => ({ ...previous, language: next }));
+    }
+  }, [loaded]);
   const desktop = isTauri();
   const [resetToken] = useState(() => isTauri() ? null : new URLSearchParams(location.hash.slice(1)).get('reset'));
   useEffect(() => {
@@ -160,8 +177,8 @@ export default function App() {
   const saveNotebook = () => {
     if (!notebookDialog) return;
     const name = notebookDialog.name.trim();
-    if (!name) { setNotebookError('Escribe un nombre.'); return; }
-    if (notebooks.some(book => book.id !== notebookDialog.id && book.name.toLocaleLowerCase('es') === name.toLocaleLowerCase('es'))) { setNotebookError('Ya existe un cuaderno con ese nombre.'); return; }
+    if (!name) { setNotebookError(t('notebook.errorEmpty')); return; }
+    if (notebooks.some(book => book.id !== notebookDialog.id && book.name.toLocaleLowerCase(language) === name.toLocaleLowerCase(language))) { setNotebookError(t('notebook.errorDuplicate')); return; }
     const book = notebookDialog.id ? { ...notebooks.find(item => item.id === notebookDialog.id)!, name } : createNotebook(name);
     setWorkspace(previous => ({ ...previous, notebooks: notebookDialog.id ? previous.notebooks.map(item => item.id === book.id ? book : item) : [...previous.notebooks, book] }));
     setActiveNotebookId(book.id);
@@ -215,7 +232,7 @@ export default function App() {
         setLoaded(true);
         notebook.update(initial);
       })().catch((error: unknown) => {
-        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'No se pudo abrir el cuaderno.');
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : t('app.loadErrorDefault'));
       });
     }, 0);
     return () => { cancelled = true; clearTimeout(timer); notebook?.stop(); notebookRef.current = null; setAttachmentAccount(null); };
@@ -238,6 +255,10 @@ export default function App() {
   useEffect(() => {
     if (loaded) applyTheme(theme);
   }, [loaded, theme]);
+
+  useEffect(() => {
+    applyLanguage(language);
+  }, [language]);
 
   const addNote = useCallback(
     (notebookId: string = activeNotebookId ?? notebooks[0]?.id ?? DEFAULT_NOTEBOOK_ID) => {
@@ -310,7 +331,7 @@ export default function App() {
             void import('../features/workspace/export/print-note')
               .then(({ printNote }) => printNote(title, content))
               .catch((error: unknown) => {
-                window.alert(error instanceof Error ? error.message : 'No se pudo exportar la nota como PDF.');
+                window.alert(error instanceof Error ? error.message : t('note.exportPdfError'));
               });
           } else if (event.key === "Backspace" || event.key === "Delete") {
             event.preventDefault();
@@ -377,7 +398,7 @@ export default function App() {
   const duplicateNote = (source: Note) => {
     const copy: Note = {
       ...createNote(source.notebookId),
-      title: source.title ? `${source.title} (copia)` : 'Sin título (copia)',
+      title: source.title ? `${source.title} ${t('common.copySuffix')}` : `${t('common.untitled')} ${t('common.copySuffix')}`,
       content: source.content,
       ...(source.icon ? { icon: source.icon } : {}),
     };
@@ -405,7 +426,7 @@ export default function App() {
 
   const exportNote = async () => {
     if (!selected) return;
-    const title = selected.title || "Sin título";
+    const title = selected.title || t("common.untitled");
     const escape = (text: string) =>
       text.replace(
         /[&<>"']/g,
@@ -423,10 +444,10 @@ export default function App() {
       const { exportNoteHTML } = await import('../features/workspace/export/block-export');
       content = await exportNoteHTML(selected.content);
     }
-    catch (error) { window.alert(error instanceof Error ? error.message : 'No se pudo exportar la nota.'); return; }
+    catch (error) { window.alert(error instanceof Error ? error.message : t('note.exportError')); return; }
     const blob = new Blob(
       [
-        `<!doctype html><html lang="es"><meta charset="utf-8"><title>${escape(title)}</title><body><h1>${escape(title)}</h1>${content}</body></html>`,
+        `<!doctype html><html lang="${language}"><meta charset="utf-8"><title>${escape(title)}</title><body><h1>${escape(title)}</h1>${content}</body></html>`,
       ],
       { type: "text/html;charset=utf-8" },
     );
@@ -439,32 +460,34 @@ export default function App() {
   };
 
   const withUpdates = (content: React.ReactNode) => (
-    <UpdateLayout beforeApply={async () => { await notebookRef.current?.flush(); }}>
-      {content}
-    </UpdateLayout>
+    <I18nProvider language={language} onLanguageChange={changeLanguage}>
+      <UpdateLayout beforeApply={async () => { await notebookRef.current?.flush(); }}>
+        {content}
+      </UpdateLayout>
+    </I18nProvider>
   );
 
   if (resetToken) return withUpdates(<AuthScreen resetToken={resetToken} onResetClosed={() => location.reload()} onAuthenticated={() => {}} />);
   if (authState === "checking")
-    return withUpdates(<main className="grid min-h-full place-items-center text-muted" role="status">Comprobando sesión…</main>);
+    return withUpdates(<main className="grid min-h-full place-items-center text-muted" role="status">{t("auth.checkingSession")}</main>);
   if (authState === "signed-out")
     return withUpdates(<AuthScreen onAuthenticated={() => {
       void currentUser().then(async (account) => {
         await rememberUser(account);
         setUser(account); setUserEmail(account.email); setLoaded(false); setAuthState('signed-in');
-      }).catch(() => window.alert('No se pudo abrir la sesión. Reintenta.'));
+      }).catch(() => window.alert(t('auth.sessionError')));
     }} />);
 
   if (loadError)
     return withUpdates(
       <main className="flex min-h-full flex-col items-center justify-center gap-4 p-6 text-center text-muted">
         <WarningCircle size={24} />
-        <h1 className="text-lg text-ink">No pudimos abrir tu cuaderno</h1>
+        <h1 className="text-lg text-ink">{t("app.loadErrorTitle")}</h1>
         <p className="max-w-100 text-[13px]">
-          {loadError} Tus datos no se han sobrescrito.
+          {loadError} {t("app.loadErrorHint")}
         </p>
         <Button variant="primary" onClick={() => window.location.reload()}>
-          Reintentar
+          {t("common.retry")}
         </Button>
       </main>
     );
@@ -473,7 +496,7 @@ export default function App() {
       <main
         className="grid min-h-full place-items-center text-muted"
         role="status"
-        aria-label="Abriendo cuaderno"
+        aria-label={t("app.openingNotebook")}
       >
         <Refresh className="animate-spin motion-reduce:animate-none" />
       </main>
@@ -483,7 +506,7 @@ export default function App() {
     <div className={`app-shell h-full overflow-hidden ${sidebarVisible ? "sidebar-expanded" : "sidebar-collapsed"} ${chatOpen ? "chat-open" : ""}`}>
       <aside
         className={`app-sidebar ${mobileEditor ? "hidden min-[651px]:flex" : "flex"} min-h-0 border-line bg-sidebar min-[651px]:border-r`}
-        aria-label="Cuaderno"
+        aria-label={t("common.notebook")}
         aria-hidden={!sidebarVisible && undefined}
         onKeyDown={event => {
           if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -507,29 +530,29 @@ export default function App() {
             <span className="truncate">IraNotes</span>
           </h1>
           <div className="flex items-center gap-0.5">
-            <Tooltip label="Nuevo cuaderno" shortcut={formatShortcut("Mod+Alt+B")}>
+            <Tooltip label={t("app.newNotebook")} shortcut={formatShortcut("Mod+Alt+B")}>
               <Button
                 variant="icon"
-                aria-label="Nuevo cuaderno"
+                aria-label={t("app.newNotebook")}
                 onClick={() => openNotebookDialog()}
               >
                 <Book size={16} />
               </Button>
             </Tooltip>
-            <Tooltip label="Nueva página" shortcut={formatShortcut("Mod+Alt+N")}>
+            <Tooltip label={t("app.newPage")} shortcut={formatShortcut("Mod+Alt+N")}>
               <Button
                 variant="icon"
-                aria-label="Nueva página"
+                aria-label={t("app.newPage")}
                 onClick={() => addNote(activeNotebookId ?? undefined)}
               >
                 <Plus size={17} />
               </Button>
             </Tooltip>
-            <Tooltip label="Ocultar barra lateral" shortcut={formatShortcut("Mod+\\")}>
+            <Tooltip label={t("app.hideSidebar")} shortcut={formatShortcut("Mod+\\")}>
               <Button
                 variant="icon"
                 className="hidden min-[651px]:inline-flex"
-                aria-label="Ocultar barra lateral"
+                aria-label={t("app.hideSidebar")}
                 aria-expanded={sidebarVisible}
                 onClick={() => setSidebarVisible(false)}
               >
@@ -544,27 +567,27 @@ export default function App() {
             <input
               ref={searchRef}
               className="min-w-0 w-full bg-transparent text-xs text-ink outline-none placeholder:text-faint"
-              aria-label="Buscar notas"
-              placeholder="Buscar…"
+              aria-label={t("app.searchNotes")}
+              placeholder={t("app.searchPlaceholder")}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
             {query ? (
-              <Tooltip label="Limpiar búsqueda">
+              <Tooltip label={t("app.clearSearch")}>
                 <button
                   className="flex size-5 shrink-0 cursor-pointer items-center justify-center hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
-                  aria-label="Limpiar búsqueda"
+                  aria-label={t("app.clearSearch")}
                   onClick={() => setQuery("")}
                 >
                   <Xmark size={13} />
                 </button>
               </Tooltip>
             ) : (
-              <Tooltip label="Paleta de comandos" shortcut={formatShortcut("Mod+K")}>
+              <Tooltip label={t("app.commandPalette")} shortcut={formatShortcut("Mod+K")}>
                 <button
                   type="button"
                   onClick={() => setCommandPaletteOpen(true)}
-                  aria-label="Abrir paleta de comandos"
+                  aria-label={t("app.openCommandPalette")}
                   className="hidden shrink-0 cursor-pointer border border-line bg-subtle px-1 py-0.5 text-[10px] text-muted hover:border-strong hover:text-ink min-[651px]:inline-block"
                 >
                   {formatShortcut("Mod+K")}
@@ -572,10 +595,10 @@ export default function App() {
               </Tooltip>
             )}
           </div>
-          <Tooltip label={favorites ? "Mostrar todas las páginas" : "Solo favoritas"} shortcut={formatShortcut("Mod+Alt+F")}>
+          <Tooltip label={favorites ? t("app.showAllPages") : t("app.favoritesOnly")} shortcut={formatShortcut("Mod+Alt+F")}>
             <Button
               variant="icon"
-              aria-label="Mostrar solo favoritas"
+              aria-label={t("app.showFavoritesOnly")}
               aria-pressed={favorites}
               onClick={() => setFavorites((value) => !value)}
             >
@@ -584,8 +607,8 @@ export default function App() {
           </Tooltip>
         </div>
         {(query.trim().length > 0 || Boolean(searchNotebookId)) && notebooks.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1 px-3 pb-2.5" role="group" aria-label="Filtrar por cuaderno">
-            {[{ id: '', name: 'Todos' }, ...notebooks].map(book => {
+          <div className="flex flex-wrap items-center gap-1 px-3 pb-2.5" role="group" aria-label={t("app.filterByNotebook")}>
+            {[{ id: '', name: t('common.all') }, ...notebooks].map(book => {
               const active = (searchNotebook?.id ?? '') === book.id;
               return (
                 <button
@@ -636,16 +659,16 @@ export default function App() {
         />
         <div className="shrink-0 border-t border-line">
           <div className="space-y-0.5 p-2">
-            <Tooltip label={chatOpen ? "Cerrar asistente" : "Abrir asistente"} shortcut={formatShortcut("Mod+J")}>
+            <Tooltip label={chatOpen ? t("app.closeAssistant") : t("app.openAssistant")} shortcut={formatShortcut("Mod+J")}>
               <Button variant="menu" className="py-1.5!" aria-expanded={chatOpen} aria-controls={chatOpen ? 'notebook-chat' : undefined} onClick={() => setChatOpen(value => !value)}>
                 <ChatBubble size={15} />
-                Asistente
+                {t("app.assistant")}
               </Button>
             </Tooltip>
-            <Tooltip label="Papelera" shortcut={formatShortcut("Mod+Alt+T")}>
+            <Tooltip label={t("app.trash")} shortcut={formatShortcut("Mod+Alt+T")}>
               <Button variant="menu" className="py-1.5!" onClick={() => setTrashOpen(true)}>
                 <Trash size={15} />
-                <span className="flex-1">Papelera</span>
+                <span className="flex-1">{t("app.trash")}</span>
                 {trashedNotes.length + trashedNotebooks.length > 0 && (
                   <span className="text-[11px] text-muted tabular-nums">
                     {trashedNotes.length + trashedNotebooks.length}
@@ -653,21 +676,21 @@ export default function App() {
                 )}
               </Button>
             </Tooltip>
-            <Tooltip label="Abrir ajustes" shortcut={formatShortcut("Mod+,")}>
+            <Tooltip label={t("app.openSettings")} shortcut={formatShortcut("Mod+,")}>
               <Button variant="menu" className="py-1.5!" onClick={() => setSettingsOpen(true)}>
                 <Settings size={15} />
-                Ajustes
+                {t("app.settings")}
               </Button>
             </Tooltip>
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-line/70 px-3 py-2 text-[11px] text-muted">
-            <span className="min-w-0 truncate" title={userEmail}>{import.meta.env.MODE === 'demo' ? 'Modo demo' : userEmail}</span>
+            <span className="min-w-0 truncate" title={userEmail}>{import.meta.env.MODE === 'demo' ? t('app.demoMode') : userEmail}</span>
             {import.meta.env.MODE !== 'demo' && (
               <button
                 type="button"
                 className="shrink-0 cursor-pointer text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-strong"
                 onClick={() => {
-                  if (notebookRef.current?.pending && !window.confirm('Hay cambios pendientes de sincronizar. Se conservarán en este dispositivo para cuando vuelvas a entrar con esta cuenta. ¿Cerrar sesión?')) return;
+                  if (notebookRef.current?.pending && !window.confirm(t('app.signOutConfirm'))) return;
                   void (async () => {
                     try {
                       await notebookRef.current?.flush();
@@ -676,11 +699,11 @@ export default function App() {
                       await forgetUser(!navigator.onLine);
                       notebookRef.current?.stop();
                       setLoaded(false); setUser(null); setAuthState('signed-out');
-                    } catch { window.alert('No se pudo cerrar sesión. Reintenta.'); }
+                    } catch { window.alert(t('app.signOutError')); }
                   })();
                 }}
               >
-                Salir
+                {t("app.signOut")}
               </button>
             )}
           </div>
@@ -693,11 +716,11 @@ export default function App() {
       >
         <header className="flex min-h-14.5 shrink-0 items-center gap-2.5 px-3.5 min-[651px]:min-h-16 min-[651px]:px-5.5 min-[901px]:px-7">
           {!sidebarVisible && (
-            <Tooltip label="Mostrar barra lateral" shortcut={formatShortcut("Mod+\\")}>
+            <Tooltip label={t("app.showSidebar")} shortcut={formatShortcut("Mod+\\")}>
               <Button
                 variant="icon"
                 className="hidden min-[651px]:inline-flex"
-                aria-label="Mostrar barra lateral"
+                aria-label={t("app.showSidebar")}
                 aria-expanded={false}
                 onClick={() => setSidebarVisible(true)}
               ><SidebarExpand size={18} /></Button>
@@ -706,7 +729,7 @@ export default function App() {
           <Button
             variant="icon"
             className="min-[651px]:hidden"
-            aria-label="Volver al cuaderno"
+            aria-label={t("app.backToNotebook")}
             onClick={() => setMobileEditor(false)}
           >
             <ArrowLeft size={18} />
@@ -727,16 +750,16 @@ export default function App() {
             )}
             <span>
               {saveStatus === "saved"
-                ? (import.meta.env.MODE === 'demo' ? 'Guardado en este navegador' : 'Sincronizado')
+                ? (import.meta.env.MODE === 'demo' ? t('sync.savedDemo') : t('sync.synced'))
                 : saveStatus === 'saving'
-                  ? 'Guardando en este dispositivo…'
+                  ? t('sync.saving')
                   : saveStatus === 'syncing'
-                    ? 'Sincronizando…'
+                    ? t('sync.syncing')
                     : saveStatus === 'offline'
-                      ? 'Sin conexión · guardado local'
+                      ? t('sync.offline')
                       : saveStatus === 'attachments'
-                        ? 'Notas sincronizadas · adjuntos pendientes'
-                        : 'Pendiente de sincronizar'}
+                        ? t('sync.attachmentsPending')
+                        : t('sync.pending')}
             </span>
             {(saveStatus === 'error' || saveStatus === 'attachments') && (
               <Button
@@ -744,16 +767,16 @@ export default function App() {
                 className="ml-1"
                 onClick={() => notebookRef.current?.retry()}
               >
-                Reintentar
+                {t("common.retry")}
               </Button>
             )}
           </div>
           {syncMessage && <span className="max-w-72 truncate text-[11px] text-danger" title={syncMessage} role="alert">{syncMessage}</span>}
-          <Tooltip label={chatOpen ? 'Ocultar asistente' : 'Abrir asistente'} shortcut={formatShortcut("Mod+J")}>
+          <Tooltip label={chatOpen ? t('app.hideAssistant') : t('app.openAssistant')} shortcut={formatShortcut("Mod+J")}>
             <Button
               variant="icon"
               className="ml-auto"
-              aria-label={chatOpen ? 'Ocultar chat' : 'Mostrar chat'}
+              aria-label={chatOpen ? t('app.hideChat') : t('app.showChat')}
               aria-expanded={chatOpen}
               aria-controls={chatOpen ? 'notebook-chat' : undefined}
               onClick={() => setChatOpen(value => !value)}
@@ -773,11 +796,11 @@ export default function App() {
                 }
               }}
             >
-              <Tooltip label="Opciones de la nota" shortcut={formatShortcut("Mod+Alt+O")}>
+              <Tooltip label={t("note.options")} shortcut={formatShortcut("Mod+Alt+O")}>
                 <summary
                   ref={actionsButtonRef}
                   className={`${iconButtonClass} list-none [&::-webkit-details-marker]:hidden`}
-                  aria-label="Opciones de la nota"
+                  aria-label={t("note.options")}
                 >
                   <MoreHoriz size={20} />
                 </summary>
@@ -793,8 +816,8 @@ export default function App() {
                   <Star size={15} />
                   <span className="flex-1">
                     {selected.favorite
-                      ? "Quitar de favoritas"
-                      : "Añadir a favoritas"}
+                      ? t("note.removeFavorite")
+                      : t("note.addFavorite")}
                   </span>
                   <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
                     {formatShortcut("Mod+Alt+S")}
@@ -809,7 +832,7 @@ export default function App() {
                   }}
                 >
                   <Book size={15} />
-                  <span className="flex-1">Mover a…</span>
+                  <span className="flex-1">{t("note.moveTo")}</span>
                   <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
                     {formatShortcut("Mod+Alt+V")}
                   </kbd>
@@ -822,47 +845,47 @@ export default function App() {
                   }}
                 >
                   <Palette size={15} />
-                  <span className="flex-1">Cambiar icono</span>
+                  <span className="flex-1">{t("note.changeIcon")}</span>
                 </Button>
                 <Button
                   variant="menu"
                   onClick={() => { closeActions(); setHistoryId(selected.id); }}
                 >
                   <Refresh size={15} />
-                  <span className="flex-1">Historial de versiones</span>
+                  <span className="flex-1">{t("note.versionHistory")}</span>
                   <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
                     {formatShortcut("Mod+Alt+H")}
                   </kbd>
                 </Button>
                 <Button
                   variant="menu"
-                  aria-label="Exportar nota como HTML"
+                  aria-label={t("note.exportHtmlAria")}
                   onClick={() => {
                     exportNote();
                     closeActions();
                   }}
                 >
                   <Download size={15} />
-                  <span className="flex-1">Exportar HTML</span>
+                  <span className="flex-1">{t("note.exportHtml")}</span>
                   <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
                     {formatShortcut("Mod+Alt+X")}
                   </kbd>
                 </Button>
                 <Button
                   variant="menu"
-                  aria-label="Exportar nota como PDF"
+                  aria-label={t("note.exportPdfAria")}
                   onClick={() => {
                     const { title, content } = selected;
                     void import('../features/workspace/export/print-note')
                       .then(({ printNote }) => printNote(title, content))
                       .catch((error: unknown) => {
-                        window.alert(error instanceof Error ? error.message : 'No se pudo exportar la nota como PDF.');
+                        window.alert(error instanceof Error ? error.message : t('note.exportPdfError'));
                       });
                     closeActions();
                   }}
                 >
                   <Download size={15} />
-                  <span className="flex-1">Exportar PDF</span>
+                  <span className="flex-1">{t("note.exportPdf")}</span>
                   <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
                     {formatShortcut("Mod+Alt+D")}
                   </kbd>
@@ -875,7 +898,7 @@ export default function App() {
                   }}
                 >
                   <Trash size={15} />
-                  <span className="flex-1">Eliminar nota</span>
+                  <span className="flex-1">{t("note.deleteNote")}</span>
                   <kbd className="border border-danger/30 bg-subtle px-1 py-0.5 font-mono text-[10px] text-danger">
                     {formatShortcut("Mod+Alt+Del")}
                   </kbd>
@@ -932,8 +955,8 @@ export default function App() {
           </div>
         ) : (
           <div className="grid flex-1 place-content-center gap-3 p-6 text-center">
-            <p className="text-sm text-muted">Crea un cuaderno para organizar tus páginas.</p>
-            <Button variant="primary" onClick={() => openNotebookDialog()}><Book size={16} /> Nuevo cuaderno</Button>
+            <p className="text-sm text-muted">{t("app.emptyNoNotebooks")}</p>
+            <Button variant="primary" onClick={() => openNotebookDialog()}><Book size={16} /> {t("app.newNotebook")}</Button>
           </div>
         )}
       </main>
@@ -961,64 +984,64 @@ export default function App() {
             actions={[
               {
                 id: 'new-note',
-                label: 'Nueva página',
-                keywords: 'crear nota escribir',
+                label: t('palette.action.newNote'),
+                keywords: t('palette.action.newNoteKw'),
                 shortcut: 'Mod+Alt+N',
                 icon: <Plus size={15} />,
                 run: () => addNote(),
               },
               {
                 id: 'new-notebook',
-                label: 'Nuevo cuaderno',
-                keywords: 'crear carpeta coleccion',
+                label: t('palette.action.newNotebook'),
+                keywords: t('palette.action.newNotebookKw'),
                 shortcut: 'Mod+Alt+B',
                 icon: <Book size={15} />,
                 run: () => openNotebookDialog(),
               },
               {
                 id: 'toggle-chat',
-                label: chatOpen ? 'Cerrar asistente de IA' : 'Abrir asistente de IA',
-                keywords: 'chat inteligencia artificial',
+                label: chatOpen ? t('palette.action.closeChat') : t('palette.action.openChat'),
+                keywords: t('palette.action.chatKw'),
                 shortcut: 'Mod+J',
                 icon: <ChatBubble size={15} />,
                 run: () => setChatOpen(open => !open),
               },
               {
                 id: 'toggle-sidebar',
-                label: sidebarVisible ? 'Ocultar barra lateral' : 'Mostrar barra lateral',
-                keywords: 'panel navegacion',
+                label: sidebarVisible ? t('app.hideSidebar') : t('app.showSidebar'),
+                keywords: t('palette.action.sidebarKw'),
                 shortcut: 'Mod+\\',
                 icon: sidebarVisible ? <SidebarCollapse size={15} /> : <SidebarExpand size={15} />,
                 run: () => setSidebarVisible(visible => !visible),
               },
               {
                 id: 'toggle-theme',
-                label: theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
-                keywords: 'apariencia color modo',
+                label: theme === 'dark' ? t('palette.action.switchLight') : t('palette.action.switchDark'),
+                keywords: t('palette.action.themeKw'),
                 shortcut: 'Mod+Alt+L',
                 icon: theme === 'dark' ? <SunLight size={15} /> : <HalfMoon size={15} />,
                 run: () => setWorkspace(previous => ({ ...previous, theme: theme === 'dark' ? 'light' : 'dark' })),
               },
               {
                 id: 'open-settings',
-                label: 'Abrir ajustes',
-                keywords: 'configuracion preferencias',
+                label: t('app.openSettings'),
+                keywords: t('palette.action.settingsKw'),
                 shortcut: 'Mod+,',
                 icon: <Settings size={15} />,
                 run: () => setSettingsOpen(true),
               },
               {
                 id: 'open-trash',
-                label: 'Abrir papelera',
-                keywords: 'eliminadas restaurar',
+                label: t('palette.action.openTrash'),
+                keywords: t('palette.action.trashKw'),
                 shortcut: 'Mod+Alt+T',
                 icon: <Trash size={15} />,
                 run: () => setTrashOpen(true),
               },
               {
                 id: 'export-backup',
-                label: 'Exportar copia de seguridad',
-                keywords: 'descargar json respaldo',
+                label: t('palette.action.exportBackup'),
+                keywords: t('palette.action.exportBackupKw'),
                 shortcut: 'Mod+Alt+E',
                 icon: <Download size={15} />,
                 run: () => downloadWorkspace(workspace),
@@ -1105,7 +1128,7 @@ export default function App() {
         <Suspense fallback={null}>
           <IconPicker
             name={
-              "title" in iconItem ? iconItem.title || "Sin título" : iconItem.name
+              "title" in iconItem ? iconItem.title || t("common.untitled") : iconItem.name
             }
             value={iconItem.icon}
             onClose={() => setIconTarget(null)}
@@ -1117,29 +1140,29 @@ export default function App() {
         </Suspense>
       )}
       {moveId && (
-        <Dialog title="Mover página" onClose={() => setMoveId(null)}>
+        <Dialog title={t("note.moveTitle")} onClose={() => setMoveId(null)}>
           <form onSubmit={event => { event.preventDefault(); if (moveNotebookId) relocateNote(moveId, moveNotebookId); setMoveId(null); }}>
-            <label className="mt-4 mb-2 block text-xs text-muted" htmlFor="move-notebook">Cuaderno de destino</label>
+            <label className="mt-4 mb-2 block text-xs text-muted" htmlFor="move-notebook">{t("note.moveDestination")}</label>
             <select id="move-notebook" className="w-full rounded border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-strong" value={moveNotebookId ?? ''} onChange={event => setMoveNotebookId(event.target.value)}>
               {notebooks.map(book => <option key={book.id} value={book.id}>{book.name}</option>)}
             </select>
-            <div className="mt-6 flex justify-end gap-2"><Button onClick={() => setMoveId(null)}>Cancelar</Button><Button variant="primary" type="submit">Mover</Button></div>
+            <div className="mt-6 flex justify-end gap-2"><Button onClick={() => setMoveId(null)}>{t("common.cancel")}</Button><Button variant="primary" type="submit">{t("note.moveAction")}</Button></div>
           </form>
         </Dialog>
       )}
       {notebookDialog && (
-        <Dialog title={notebookDialog.id ? 'Renombrar cuaderno' : 'Nuevo cuaderno'} onClose={() => setNotebookDialog(null)}>
+        <Dialog title={notebookDialog.id ? t('app.renameNotebook') : t('app.newNotebook')} onClose={() => setNotebookDialog(null)}>
           <form onSubmit={event => { event.preventDefault(); saveNotebook(); }}>
-            <label className="mb-2 mt-4 block text-xs text-muted" htmlFor="notebook-name">Nombre</label>
+            <label className="mb-2 mt-4 block text-xs text-muted" htmlFor="notebook-name">{t("notebook.nameLabel")}</label>
             <input id="notebook-name" className="w-full rounded border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-strong aria-invalid:border-danger" value={notebookDialog.name} maxLength={120} aria-invalid={Boolean(notebookError)} aria-describedby={notebookError ? 'notebook-error' : undefined} onChange={event => { setNotebookError(''); setNotebookDialog({ ...notebookDialog, name: event.target.value }); }} />
             {notebookError && <p id="notebook-error" className="mt-2 text-xs text-danger" role="alert">{notebookError}</p>}
-            <div className="mt-6 flex justify-end gap-2"><Button onClick={() => setNotebookDialog(null)}>Cancelar</Button><Button variant="primary" type="submit">{notebookDialog.id ? 'Guardar' : 'Crear cuaderno'}</Button></div>
+            <div className="mt-6 flex justify-end gap-2"><Button onClick={() => setNotebookDialog(null)}>{t("common.cancel")}</Button><Button variant="primary" type="submit">{notebookDialog.id ? t('common.save') : t('app.createNotebook')}</Button></div>
           </form>
         </Dialog>
       )}
       {(deleteId || deleteNotebookId) && (
-        <Dialog title={deleteNotebookId ? '¿Eliminar cuaderno?' : '¿Eliminar página?'} description={deleteNotebookId ? 'El cuaderno y sus páginas irán a la papelera durante 30 días.' : 'La página irá a la papelera durante 30 días.'} onClose={() => { setDeleteId(null); setDeleteNotebookId(null); }}>
-          <div className="mt-6 flex justify-end gap-2"><Button onClick={() => { setDeleteId(null); setDeleteNotebookId(null); }}>Cancelar</Button><Button variant="danger" onClick={removeItem}>{deleteNotebookId ? 'Eliminar cuaderno' : 'Eliminar página'}</Button></div>
+        <Dialog title={deleteNotebookId ? t('notebook.deleteConfirmTitle') : t('note.deleteConfirmTitle')} description={deleteNotebookId ? t('notebook.deleteConfirmDesc') : t('note.deleteConfirmDesc')} onClose={() => { setDeleteId(null); setDeleteNotebookId(null); }}>
+          <div className="mt-6 flex justify-end gap-2"><Button onClick={() => { setDeleteId(null); setDeleteNotebookId(null); }}>{t("common.cancel")}</Button><Button variant="danger" onClick={removeItem}>{deleteNotebookId ? t('notebook.deleteAction') : t('note.deleteAction')}</Button></div>
         </Dialog>
       )}
     </div>

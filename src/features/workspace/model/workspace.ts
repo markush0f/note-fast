@@ -1,6 +1,7 @@
 import type { Note } from './notes';
 import { isEditorSpacing, type EditorSpacing } from '../../editor/formatting/editor-spacing';
 import { isTheme, type Theme } from '../../../shared/theme/theme';
+import { isLanguage, type Language } from '../../../shared/i18n/languages';
 import { isToolbarPlacement, type ToolbarPlacement } from '../../editor/toolbar/editor-layout';
 import { isItemIconId, normalizeItemIcon, type ItemIconId, type ItemTarget } from '../icons/item-icons';
 
@@ -22,6 +23,7 @@ export interface Workspace {
   toolbarPosition?: ToolbarPlacement;
   theme?: Theme;
   editorSpacing?: EditorSpacing;
+  language?: Language;
 }
 
 export function createNotebook(name: string, description = ''): Notebook {
@@ -77,6 +79,7 @@ export function migrateWorkspace(value: unknown): Workspace | undefined {
     ...(isTheme(source?.theme) ? { theme: source.theme } : {}),
     ...(isEditorSpacing(source?.editorSpacing) ? { editorSpacing: source.editorSpacing } : {}),
     ...(isToolbarPlacement(source?.toolbarPosition) ? { toolbarPosition: source.toolbarPosition } : {}),
+    ...(isLanguage(source?.language) ? { language: source.language } : {}),
   };
 }
 
