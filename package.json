@@ -30,6 +30,7 @@
     "@tauri-apps/plugin-updater": "^2",
     "@tiptap/core": "^3.33.1",
     "@tiptap/extension-placeholder": "^3.33.1",
+    "@tiptap/extension-table": "^3.33.1",
     "@tiptap/extension-task-item": "^3.33.1",
     "@tiptap/extension-task-list": "^3.33.1",
     "@tiptap/extension-text-style": "^3.33.1",

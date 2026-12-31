@@ -264,6 +264,67 @@
   overflow: hidden;
 }
 
+/* Native TipTap tables */
+.tiptap .tableWrapper {
+  margin: 1rem 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.tiptap table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 0;
+}
+
+.tiptap td,
+.tiptap th {
+  position: relative;
+  min-width: 72px;
+  border: 1px solid var(--color-line);
+  padding: 0.45rem 0.65rem;
+  vertical-align: top;
+  box-sizing: border-box;
+}
+
+.tiptap th {
+  background-color: var(--color-subtle);
+  font-weight: 600;
+  text-align: left;
+  color: var(--color-ink);
+}
+
+.tiptap td > p:last-child,
+.tiptap th > p:last-child {
+  margin-bottom: 0;
+}
+
+.tiptap .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--color-selection);
+  opacity: 0.45;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.tiptap .column-resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: -1px;
+  width: 4px;
+  background-color: var(--color-strong);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.tiptap.resize-cursor {
+  cursor: col-resize;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .app-shell, .app-sidebar, .chat-slot, .tree-collapse { transition: none !important; }
   .motion-backdrop, .motion-dialog, .motion-menu, .motion-view { animation: none !important; }

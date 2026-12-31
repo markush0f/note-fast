@@ -10,6 +10,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import { TextStyle, FontSize, Color } from "@tiptap/extension-text-style";
+import { TableKit } from "@tiptap/extension-table";
 import { characterCount, wordCount, type Note } from "../../workspace/model/notes";
 import { cachedPlainText } from '../../../infrastructure/storage/search-index';
 
@@ -17,9 +18,13 @@ const BlockDialog = lazy(() => import('../blocks/BlockDialog'));
 import type { ToolbarPlacement } from "../toolbar/editor-layout";
 import { DEFAULT_EDITOR_SPACING, type EditorSpacing } from '../formatting/editor-spacing';
 import { NoteLink, type NoteLinkSuggestion } from "../extensions/note-link-extension";
+import { SlashCommand, type SlashSuggestion } from "../extensions/slash-command-extension";
 import { noteTitle, rankNoteLinks } from "../links/note-links";
+import { filterSlashCommands, type SlashCommandItem } from "../slash/slash-commands";
 import FloatingToolbar from "../toolbar/FloatingToolbar";
 import NoteLinkMenu from "../links/NoteLinkMenu";
+import SlashCommandMenu from "../slash/SlashCommandMenu";
+import TableControls from "../table/TableControls";
 
 const editorClasses = [
   "min-h-75 text-[15px] leading-[var(--editor-leading)] text-secondary outline-none [overflow-wrap:anywhere]",
@@ -68,6 +73,9 @@ export default function NoteEditor({
   const [writing, setWriting] = useState(false);
   const [suggestion, setSuggestion] = useState<NoteLinkSuggestion | null>(null);
   const [linkIndex, setLinkIndex] = useState(0);
+  const [slashSuggestion, setSlashSuggestion] = useState<SlashSuggestion | null>(null);
+  const [slashIndex, setSlashIndex] = useState(0);
+  const dismissedSlashFromRef = useRef<number | null>(null);
   const openRef = useRef(onOpenNote);
   const onChangeRef = useRef(onChange);
   const loadedNoteIdRef = useRef(note.id);
@@ -75,10 +83,16 @@ export default function NoteEditor({
   const matchesRef = useRef<Note[]>([]);
   const indexRef = useRef(0);
   const insertRef = useRef<(target: Note) => void>(() => undefined);
+  const slashSuggestionRef = useRef(slashSuggestion);
+  const slashItemsRef = useRef<SlashCommandItem[]>([]);
+  const slashIndexRef = useRef(0);
+  const executeSlashRef = useRef<(item: SlashCommandItem) => void>(() => undefined);
   openRef.current = onOpenNote;
   onChangeRef.current = onChange;
   suggestionRef.current = suggestion;
   indexRef.current = linkIndex;
+  slashSuggestionRef.current = slashSuggestion;
+  slashIndexRef.current = slashIndex;
   const editor = useEditor({
     immediatelyRender: true,
     extensions: [
@@ -95,9 +109,29 @@ export default function NoteEditor({
           setLinkIndex(0);
         },
       }),
-      Placeholder.configure({ placeholder: "Escribe…" }),
+      SlashCommand.configure({
+        onSuggest: (next) => {
+          if (!next) {
+            dismissedSlashFromRef.current = null;
+            setSlashSuggestion(null);
+            return;
+          }
+          if (dismissedSlashFromRef.current === next.from) return;
+          dismissedSlashFromRef.current = null;
+          setSlashSuggestion(next);
+          setSlashIndex(0);
+        },
+      }),
+      Placeholder.configure({ placeholder: "Escribe o pulsa / para insertar…" }),
       TaskList,
       TaskItem.configure({ nested: true }),
+      TableKit.configure({
+        table: {
+          resizable: true,
+          renderWrapper: true,
+          cellMinWidth: 72,
+        },
+      }),
       ChartBlock,
       SpreadsheetBlock,
       AttachmentNode,
@@ -160,25 +194,52 @@ export default function NoteEditor({
       handleKeyDown: (_view, event) => {
         const current = suggestionRef.current;
         const matches = matchesRef.current;
-        if (!current) return false;
+        if (current) {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            setSuggestion(null);
+            return true;
+          }
+          if (!matches.length) return false;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const delta = event.key === "ArrowDown" ? 1 : -1;
+            const next = (indexRef.current + delta + matches.length) % matches.length;
+            indexRef.current = next;
+            setLinkIndex(next);
+            return true;
+          }
+          if (event.key === "Enter") {
+            event.preventDefault();
+            insertRef.current(matches[indexRef.current]);
+            return true;
+          }
+          return false;
+        }
+        const slash = slashSuggestionRef.current;
+        const slashItems = slashItemsRef.current;
+        if (!slash) return false;
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
-          setSuggestion(null);
+          dismissedSlashFromRef.current = slash.from;
+          setSlashSuggestion(null);
           return true;
         }
-        if (!matches.length) return false;
+        if (!slashItems.length) return false;
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
           const delta = event.key === "ArrowDown" ? 1 : -1;
-          const next = (indexRef.current + delta + matches.length) % matches.length;
-          indexRef.current = next;
-          setLinkIndex(next);
+          const next = (slashIndexRef.current + delta + slashItems.length) % slashItems.length;
+          slashIndexRef.current = next;
+          setSlashIndex(next);
           return true;
         }
-        if (event.key === "Enter") {
+        if (event.key === "Enter" || event.key === "Tab") {
           event.preventDefault();
-          insertRef.current(matches[indexRef.current]);
+          const target = slashItems[Math.min(slashIndexRef.current, slashItems.length - 1)];
+          if (target) executeSlashRef.current(target);
           return true;
         }
         return false;
@@ -193,6 +254,9 @@ export default function NoteEditor({
       setDraft(null);
       setSuggestion(null);
       setLinkIndex(0);
+      dismissedSlashFromRef.current = null;
+      setSlashSuggestion(null);
+      setSlashIndex(0);
       editor.commands.setContent(note.content, { emitUpdate: false });
       // Reset ProseMirror plugin state (including undo/redo history) for the newly opened note.
       editor.view.updateState(EditorState.create({
@@ -263,6 +327,78 @@ export default function NoteEditor({
     : [];
   matchesRef.current = matches;
 
+  executeSlashRef.current = (item: SlashCommandItem) => {
+    const current = slashSuggestionRef.current;
+    if (!editor || !current) return;
+    const range = { from: current.from, to: current.to };
+    dismissedSlashFromRef.current = null;
+    setSlashSuggestion(null);
+    setSlashIndex(0);
+
+    if (item.id === "noteLink") {
+      editor.chain().focus().insertContentAt(range, "[[").run();
+      return;
+    }
+    if (item.id === "date") {
+      const today = new Date().toLocaleDateString("es-ES", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
+      editor.chain().focus().insertContentAt(range, `${today} `).run();
+      return;
+    }
+    const chain = editor.chain().focus().deleteRange(range);
+    switch (item.id) {
+      case "heading1":
+        chain.setHeading({ level: 1 }).run();
+        return;
+      case "heading2":
+        chain.setHeading({ level: 2 }).run();
+        return;
+      case "heading3":
+        chain.setHeading({ level: 3 }).run();
+        return;
+      case "bulletList":
+        chain.toggleBulletList().run();
+        return;
+      case "orderedList":
+        chain.toggleOrderedList().run();
+        return;
+      case "taskList":
+        chain.toggleTaskList().run();
+        return;
+      case "blockquote":
+        chain.toggleBlockquote().run();
+        return;
+      case "codeBlock":
+        chain.setCodeBlock().run();
+        return;
+      case "horizontalRule":
+        chain.setHorizontalRule().run();
+        return;
+      case "table":
+        chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+        return;
+      case "chart":
+        chain.run();
+        setDraft({ kind: "chart", data: newChart() });
+        return;
+      case "spreadsheet":
+        chain.run();
+        setDraft({ kind: "spreadsheet", data: newSpreadsheet() });
+        return;
+      case "attachment":
+        chain.run();
+        fileInput.current?.click();
+        return;
+    }
+  };
+  const slashItems = slashSuggestion
+    ? filterSlashCommands(slashSuggestion.query)
+    : [];
+  slashItemsRef.current = slashItems;
+
   const text = useEditorState({
     editor,
     selector: ({ editor }) => editor && !editor.isDestroyed ? editor.getText() : null,
@@ -281,12 +417,14 @@ export default function NoteEditor({
       {draft && <Suspense fallback={null}><BlockDialog initial={draft.data} onApply={applyBlock} onClose={() => setDraft(null)} /></Suspense>}
       <FloatingToolbar
         onInsertAttachment={() => fileInput.current?.click()}
+        onInsertTable={() => editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}
         onInsertBlock={kind => setDraft({ kind, data: kind === 'chart' ? newChart() : newSpreadsheet() })}
         editor={editor}
         boundaryRef={boundaryRef}
         placement={toolbarPosition}
         onPlacementChange={onToolbarPositionChange}
       />
+      <TableControls editor={editor} />
       <div
         className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:thin]"
         data-document-scroll
@@ -309,6 +447,23 @@ export default function NoteEditor({
               suggestion={suggestion}
               activeIndex={Math.min(linkIndex, Math.max(matches.length - 1, 0))}
               onPick={(target) => insertRef.current(target)}
+            />
+          )}
+          {!suggestion && slashSuggestion && (
+            <SlashCommandMenu
+              editor={editor}
+              items={slashItems}
+              suggestion={slashSuggestion}
+              activeIndex={Math.min(slashIndex, Math.max(slashItems.length - 1, 0))}
+              onActiveIndexChange={(index) => {
+                slashIndexRef.current = index;
+                setSlashIndex(index);
+              }}
+              onPick={(item) => executeSlashRef.current(item)}
+              onClose={() => {
+                dismissedSlashFromRef.current = slashSuggestion.from;
+                setSlashSuggestion(null);
+              }}
             />
           )}
         </article>

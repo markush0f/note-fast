@@ -16,6 +16,7 @@ interface Props {
   placement: ToolbarPlacement;
   onPlacementChange: (placement: ToolbarPlacement) => void;
   onInsertBlock?: (kind: 'chart' | 'spreadsheet') => void;
+  onInsertTable?: () => void;
   onInsertAttachment?: () => void;
 }
 
@@ -25,6 +26,7 @@ export default function FloatingToolbar({
   placement,
   onPlacementChange,
   onInsertBlock,
+  onInsertTable,
   onInsertAttachment,
 }: Props) {
   const instructions = useId();
@@ -116,6 +118,7 @@ export default function FloatingToolbar({
       <EditorToolbar
         editor={editor}
         onInsertBlock={onInsertBlock}
+        onInsertTable={onInsertTable}
         onInsertAttachment={onInsertAttachment}
         placement={placement}
         onPlacementChange={onPlacementChange}

@@ -46,6 +46,7 @@ interface Props {
   placement: ToolbarPlacement;
   onPlacementChange?: (placement: ToolbarPlacement) => void;
   onInsertBlock?: (kind: 'chart' | 'spreadsheet') => void;
+  onInsertTable?: () => void;
   onInsertAttachment?: () => void;
   dragHandle: ReactNode;
   dragging: boolean;
@@ -62,6 +63,7 @@ export default function EditorToolbar({
   placement,
   dragHandle,
   onInsertBlock,
+  onInsertTable,
   onInsertAttachment,
   dragging,
   mobile,
@@ -303,6 +305,37 @@ export default function EditorToolbar({
         <Tooltip label="Insertar" shortcut={formatShortcut("Mod+Alt+I")} disabled={dragging || menu === 'insert'}><button type="button" ref={insertRef} className={railButton} aria-label="Insertar" aria-expanded={menu === 'insert'} onMouseDown={e => e.preventDefault()} onClick={() => setMenu(menu === 'insert' ? null : 'insert')}><Plus size={16} /></button></Tooltip>
         <ToolbarPopover open={menu === 'insert' && !dragging} anchorRef={insertRef} align={align} label="Insertar">
           <div className="grid gap-1 p-2">
+            {onInsertTable && (
+              <button
+                type="button"
+                aria-label="Tabla"
+                className="flex items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-hover"
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => { setMenu(null); onInsertTable(); }}
+              >
+                <svg
+                  width={18}
+                  height={18}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                  focusable="false"
+                  className="shrink-0"
+                >
+                  <rect x="3" y="4" width="18" height="16" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                  <line x1="3" y1="15" x2="21" y2="15" />
+                  <line x1="9" y1="4" x2="9" y2="20" />
+                  <line x1="15" y1="4" x2="15" y2="20" />
+                </svg>
+                <span className="flex-1">Tabla</span>
+                <kbd aria-hidden="true" className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
+                  /tabla
+                </kbd>
+              </button>
+            )}
             {([
               ['chart', 'Gráfica', 'Mod+Alt+G', StatsUpSquare],
               ['spreadsheet', 'Hoja de cálculo', 'Mod+Alt+U', Table2Columns],

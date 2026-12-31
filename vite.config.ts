@@ -35,6 +35,7 @@ export default defineConfig(({ mode }) => ({
       "@tiptap/extension-task-list",
       "@tiptap/extension-task-item",
       "@tiptap/extension-text-style",
+      "@tiptap/extension-table",
     ],
   },
   server: {
