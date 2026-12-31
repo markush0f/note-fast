@@ -102,6 +102,44 @@ export default function EditorToolbar({
   }, [dragging]);
 
   useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      const key = event.key.toLowerCase();
+      if (event.shiftKey && !event.altKey && key === "k") {
+        event.preventDefault();
+        setMenu((value) => (value === "link" ? null : "link"));
+      } else if (event.shiftKey && !event.altKey && key === "h") {
+        event.preventDefault();
+        setMenu((value) => (value === "color" ? null : "color"));
+      } else if (event.altKey && !event.shiftKey && key === "i" && onInsertBlock) {
+        event.preventDefault();
+        setMenu((value) => (value === "insert" ? null : "insert"));
+      } else if (event.altKey && !event.shiftKey && key === "g" && onInsertBlock) {
+        event.preventDefault();
+        setMenu(null);
+        onInsertBlock("chart");
+      } else if (event.altKey && !event.shiftKey && key === "u" && onInsertBlock) {
+        event.preventDefault();
+        setMenu(null);
+        onInsertBlock("spreadsheet");
+      } else if (event.altKey && !event.shiftKey && key === "a" && onInsertAttachment) {
+        event.preventDefault();
+        setMenu(null);
+        onInsertAttachment();
+      } else if (event.altKey && !event.shiftKey && key === "p") {
+        event.preventDefault();
+        setMenu((value) => (value === "size" ? null : "size"));
+      } else if (event.altKey && !event.shiftKey && key === "m") {
+        event.preventDefault();
+        setMenu((value) => (value === "more" ? null : "more"));
+      }
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, [onInsertAttachment, onInsertBlock]);
+
+  useEffect(() => {
     if (!menu) return;
     const closeOutside = (event: PointerEvent) => {
       const target = event.target;
@@ -262,9 +300,46 @@ export default function EditorToolbar({
     >
       {dragHandle}
       {onInsertBlock && <>
-        <Tooltip label="Insertar" disabled={dragging || menu === 'insert'}><button type="button" ref={insertRef} className={railButton} aria-label="Insertar" aria-expanded={menu === 'insert'} onMouseDown={e => e.preventDefault()} onClick={() => setMenu(menu === 'insert' ? null : 'insert')}><Plus size={16} /></button></Tooltip>
+        <Tooltip label="Insertar" shortcut={formatShortcut("Mod+Alt+I")} disabled={dragging || menu === 'insert'}><button type="button" ref={insertRef} className={railButton} aria-label="Insertar" aria-expanded={menu === 'insert'} onMouseDown={e => e.preventDefault()} onClick={() => setMenu(menu === 'insert' ? null : 'insert')}><Plus size={16} /></button></Tooltip>
         <ToolbarPopover open={menu === 'insert' && !dragging} anchorRef={insertRef} align={align} label="Insertar">
-          <div className="grid gap-1 p-2">{([['chart', 'Gráfica', StatsUpSquare], ['spreadsheet', 'Hoja de cálculo', Table2Columns]] as const).map(([kind, label, Icon]) => <button key={kind} type="button" className="flex items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-hover" onMouseDown={e => e.preventDefault()} onClick={() => { setMenu(null); onInsertBlock(kind); }}><Icon size={18} className="shrink-0" />{label}</button>)}{onInsertAttachment && <button type="button" className="flex items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-hover" onMouseDown={event => event.preventDefault()} onClick={() => { setMenu(null); onInsertAttachment(); }}><MediaImage size={18} className="shrink-0" />Imagen o PDF</button>}</div>
+          <div className="grid gap-1 p-2">
+            {([
+              ['chart', 'Gráfica', 'Mod+Alt+G', StatsUpSquare],
+              ['spreadsheet', 'Hoja de cálculo', 'Mod+Alt+U', Table2Columns],
+            ] as const).map(([kind, label, shortcut, Icon]) => (
+              <button
+                key={kind}
+                type="button"
+                aria-label={label}
+                aria-keyshortcuts={formatShortcut(shortcut).replace("Cmd", "Meta").replace("Ctrl", "Control")}
+                className="flex items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-hover"
+                onMouseDown={e => e.preventDefault()}
+                onClick={() => { setMenu(null); onInsertBlock(kind); }}
+              >
+                <Icon size={18} className="shrink-0" />
+                <span className="flex-1">{label}</span>
+                <kbd aria-hidden="true" className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
+                  {formatShortcut(shortcut)}
+                </kbd>
+              </button>
+            ))}
+            {onInsertAttachment && (
+              <button
+                type="button"
+                aria-label="Imagen o PDF"
+                aria-keyshortcuts={formatShortcut("Mod+Alt+A").replace("Cmd", "Meta").replace("Ctrl", "Control")}
+                className="flex items-center gap-2 rounded px-3 py-2 text-left text-sm hover:bg-hover"
+                onMouseDown={event => event.preventDefault()}
+                onClick={() => { setMenu(null); onInsertAttachment(); }}
+              >
+                <MediaImage size={18} className="shrink-0" />
+                <span className="flex-1">Imagen o PDF</span>
+                <kbd aria-hidden="true" className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
+                  {formatShortcut("Mod+Alt+A")}
+                </kbd>
+              </button>
+            )}
+          </div>
         </ToolbarPopover>
       </>}
       <span className="my-0.5 h-px w-5 bg-line" aria-hidden="true" />
@@ -305,7 +380,7 @@ export default function EditorToolbar({
           </button>
         </Tooltip>
       ))}
-      <Tooltip label="Enlace" disabled={dragging || menu === "link"}>
+      <Tooltip label="Enlace" shortcut={formatShortcut("Mod+Shift+K")} disabled={dragging || menu === "link"}>
         <button
           ref={linkRef}
           type="button"
@@ -330,7 +405,7 @@ export default function EditorToolbar({
           linkRef.current?.focus();
         }}
       />
-      <Tooltip label="Color de texto" disabled={dragging || menu === "color"}>
+      <Tooltip label="Color de texto" shortcut={formatShortcut("Mod+Shift+H")} disabled={dragging || menu === "color"}>
         <button
           ref={colorRef}
           type="button"
@@ -357,7 +432,7 @@ export default function EditorToolbar({
           colorRef.current?.focus();
         }}
       />
-      <Tooltip label="Más opciones de formato" disabled={dragging || menu === "more"}>
+      <Tooltip label="Más opciones de formato" shortcut={formatShortcut("Mod+Alt+M")} disabled={dragging || menu === "more"}>
         <button
           ref={moreRef}
           type="button"
@@ -434,11 +509,16 @@ function LinkFields({
     },
   });
   const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState(href);
   const [error, setError] = useState("");
   useEffect(() => {
     setDraft(href);
     setError("");
+    if (open) {
+      const frame = requestAnimationFrame(() => inputRef.current?.focus());
+      return () => cancelAnimationFrame(frame);
+    }
   }, [href, open]);
   const apply = () => {
     const url = parseLink(draft);
@@ -465,6 +545,7 @@ function LinkFields({
           Dirección
         </label>
         <input
+          ref={inputRef}
           id={inputId}
           aria-label="Dirección del enlace"
           aria-invalid={Boolean(error)}
@@ -501,4 +582,3 @@ function LinkFields({
     </ToolbarPopover>
   );
 }
-

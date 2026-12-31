@@ -30,7 +30,7 @@ it('monta en StrictMode e inserta un bloque sin perder el documento', async () =
     await act(async () => railButton('Reducir tamaño de texto').click());
     expect(railButton('Tamaño de fuente').textContent).toBe('15');
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Insertar"]')!.click());
-    const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.textContent === label)!;
+    const button = (label: string) => [...document.querySelectorAll('button')].find(el => el.getAttribute('aria-label') === label || el.textContent === label)!;
     await act(async () => button('Gráfica').click());
     await vi.waitFor(() => expect(button('Aplicar')).toBeTruthy());
     expect(onChange).not.toHaveBeenCalled();

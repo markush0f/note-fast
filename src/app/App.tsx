@@ -57,6 +57,7 @@ import {
 } from "../features/workspace/model/workspace";
 import FileExplorer from "../features/workspace/components/FileExplorer";
 import Dialog from "../shared/ui/Dialog";
+import Tooltip from "../shared/ui/Tooltip";
 import EditorErrorBoundary from "../features/editor/components/EditorErrorBoundary";
 import { downloadWorkspace } from "../features/workspace/export/backup";
 import { applyTheme, getInitialTheme } from "../shared/theme/theme";
@@ -259,21 +260,82 @@ export default function App() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
-      if (event.key.toLowerCase() === "k") {
+      const key = event.key.toLowerCase();
+      if (!event.shiftKey && !event.altKey && key === "k") {
         if (!commandPaletteOpen && document.querySelector('[role="dialog"][aria-modal="true"], [data-app-content][inert]')) return;
         event.preventDefault();
         setCommandPaletteOpen(open => !open);
         return;
       }
       if (document.querySelector('[role="dialog"][aria-modal="true"], [data-app-content][inert]')) return;
-      if (event.altKey && event.key.toLowerCase() === "n") {
+      if (event.altKey && !event.shiftKey) {
+        if (key === "n") {
+          event.preventDefault();
+          addNote();
+        } else if (key === "b") {
+          event.preventDefault();
+          openNotebookDialog();
+        } else if (key === "f") {
+          event.preventDefault();
+          setFavorites(value => !value);
+        } else if (key === "t") {
+          event.preventDefault();
+          setTrashOpen(true);
+        } else if (key === "l") {
+          event.preventDefault();
+          setWorkspace(previous => ({ ...previous, theme: (previous.theme ?? initialTheme) === "dark" ? "light" : "dark" }));
+        } else if (key === "e") {
+          event.preventDefault();
+          downloadWorkspace(workspace);
+        } else if (selected) {
+          if (key === "o" && actionsRef.current) {
+            event.preventDefault();
+            actionsRef.current.open = !actionsRef.current.open;
+          } else if (key === "s") {
+            event.preventDefault();
+            updateNote(selected.id, { favorite: !selected.favorite });
+          } else if (key === "v") {
+            event.preventDefault();
+            setMoveId(selected.id);
+            setMoveNotebookId(selected.notebookId);
+          } else if (key === "h") {
+            event.preventDefault();
+            setHistoryId(selected.id);
+          } else if (key === "x") {
+            event.preventDefault();
+            void exportNote();
+          } else if (key === "d") {
+            event.preventDefault();
+            const { title, content } = selected;
+            void import('../features/workspace/export/print-note')
+              .then(({ printNote }) => printNote(title, content))
+              .catch((error: unknown) => {
+                window.alert(error instanceof Error ? error.message : 'No se pudo exportar la nota como PDF.');
+              });
+          } else if (event.key === "Backspace" || event.key === "Delete") {
+            event.preventDefault();
+            setDeleteId(selected.id);
+          }
+        }
+      } else if (event.shiftKey && !event.altKey && key === "f") {
         event.preventDefault();
-        addNote();
+        setMobileEditor(false);
+        setSidebarVisible(true);
+        requestAnimationFrame(() => searchRef.current?.focus());
+      } else if (!event.altKey && !event.shiftKey && event.key === "\\") {
+        event.preventDefault();
+        setSidebarVisible(visible => !visible);
+      } else if (!event.altKey && !event.shiftKey && key === "j") {
+        event.preventDefault();
+        setChatOpen(open => !open);
+      } else if (!event.altKey && !event.shiftKey && event.key === ",") {
+        event.preventDefault();
+        setSettingsOpen(open => !open);
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [addNote, commandPaletteOpen]);
+  }, [addNote, commandPaletteOpen, initialTheme, selected, workspace]);
 
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
@@ -445,32 +507,35 @@ export default function App() {
             <span className="truncate">IraNotes</span>
           </h1>
           <div className="flex items-center gap-0.5">
-            <Button
-              variant="icon"
-              title="Nuevo cuaderno"
-              aria-label="Nuevo cuaderno"
-              onClick={() => openNotebookDialog()}
-            >
-              <Book size={16} />
-            </Button>
-            <Button
-              variant="icon"
-              title="Nueva página (Ctrl+Alt+N)"
-              aria-label="Nueva página"
-              onClick={() => addNote(activeNotebookId ?? undefined)}
-            >
-              <Plus size={17} />
-            </Button>
-            <Button
-              variant="icon"
-              className="hidden min-[651px]:inline-flex"
-              title="Ocultar barra lateral"
-              aria-label="Ocultar barra lateral"
-              aria-expanded={sidebarVisible}
-              onClick={() => setSidebarVisible(false)}
-            >
-              <SidebarCollapse size={16} />
-            </Button>
+            <Tooltip label="Nuevo cuaderno" shortcut={formatShortcut("Mod+Alt+B")}>
+              <Button
+                variant="icon"
+                aria-label="Nuevo cuaderno"
+                onClick={() => openNotebookDialog()}
+              >
+                <Book size={16} />
+              </Button>
+            </Tooltip>
+            <Tooltip label="Nueva página" shortcut={formatShortcut("Mod+Alt+N")}>
+              <Button
+                variant="icon"
+                aria-label="Nueva página"
+                onClick={() => addNote(activeNotebookId ?? undefined)}
+              >
+                <Plus size={17} />
+              </Button>
+            </Tooltip>
+            <Tooltip label="Ocultar barra lateral" shortcut={formatShortcut("Mod+\\")}>
+              <Button
+                variant="icon"
+                className="hidden min-[651px]:inline-flex"
+                aria-label="Ocultar barra lateral"
+                aria-expanded={sidebarVisible}
+                onClick={() => setSidebarVisible(false)}
+              >
+                <SidebarCollapse size={16} />
+              </Button>
+            </Tooltip>
           </div>
         </header>
         <div className="flex items-center gap-1.5 px-3 pt-3 pb-2">
@@ -485,34 +550,38 @@ export default function App() {
               onChange={(event) => setQuery(event.target.value)}
             />
             {query ? (
-              <button
-                className="flex size-5 shrink-0 cursor-pointer items-center justify-center hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
-                aria-label="Limpiar búsqueda"
-                onClick={() => setQuery("")}
-              >
-                <Xmark size={13} />
-              </button>
+              <Tooltip label="Limpiar búsqueda">
+                <button
+                  className="flex size-5 shrink-0 cursor-pointer items-center justify-center hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
+                  aria-label="Limpiar búsqueda"
+                  onClick={() => setQuery("")}
+                >
+                  <Xmark size={13} />
+                </button>
+              </Tooltip>
             ) : (
-              <button
-                type="button"
-                onClick={() => setCommandPaletteOpen(true)}
-                aria-label="Abrir paleta de comandos"
-                title={`Paleta de comandos (${formatShortcut("Mod+K")})`}
-                className="hidden shrink-0 cursor-pointer border border-line bg-subtle px-1 py-0.5 text-[10px] text-muted hover:border-strong hover:text-ink min-[651px]:inline-block"
-              >
-                {formatShortcut("Mod+K")}
-              </button>
+              <Tooltip label="Paleta de comandos" shortcut={formatShortcut("Mod+K")}>
+                <button
+                  type="button"
+                  onClick={() => setCommandPaletteOpen(true)}
+                  aria-label="Abrir paleta de comandos"
+                  className="hidden shrink-0 cursor-pointer border border-line bg-subtle px-1 py-0.5 text-[10px] text-muted hover:border-strong hover:text-ink min-[651px]:inline-block"
+                >
+                  {formatShortcut("Mod+K")}
+                </button>
+              </Tooltip>
             )}
           </div>
-          <Button
-            variant="icon"
-            aria-label="Mostrar solo favoritas"
-            aria-pressed={favorites}
-            title="Solo favoritas"
-            onClick={() => setFavorites((value) => !value)}
-          >
-            <Star size={15} fill={favorites ? "currentColor" : "none"} />
-          </Button>
+          <Tooltip label={favorites ? "Mostrar todas las páginas" : "Solo favoritas"} shortcut={formatShortcut("Mod+Alt+F")}>
+            <Button
+              variant="icon"
+              aria-label="Mostrar solo favoritas"
+              aria-pressed={favorites}
+              onClick={() => setFavorites((value) => !value)}
+            >
+              <Star size={15} fill={favorites ? "currentColor" : "none"} />
+            </Button>
+          </Tooltip>
         </div>
         {(query.trim().length > 0 || Boolean(searchNotebookId)) && notebooks.length > 1 && (
           <div className="flex flex-wrap items-center gap-1 px-3 pb-2.5" role="group" aria-label="Filtrar por cuaderno">
@@ -567,23 +636,29 @@ export default function App() {
         />
         <div className="shrink-0 border-t border-line">
           <div className="space-y-0.5 p-2">
-            <Button variant="menu" className="py-1.5!" aria-expanded={chatOpen} aria-controls={chatOpen ? 'notebook-chat' : undefined} onClick={() => setChatOpen(value => !value)}>
-              <ChatBubble size={15} />
-              Asistente
-            </Button>
-            <Button variant="menu" className="py-1.5!" onClick={() => setTrashOpen(true)}>
-              <Trash size={15} />
-              <span className="flex-1">Papelera</span>
-              {trashedNotes.length + trashedNotebooks.length > 0 && (
-                <span className="text-[11px] text-muted tabular-nums">
-                  {trashedNotes.length + trashedNotebooks.length}
-                </span>
-              )}
-            </Button>
-            <Button variant="menu" className="py-1.5!" onClick={() => setSettingsOpen(true)}>
-              <Settings size={15} />
-              Ajustes
-            </Button>
+            <Tooltip label={chatOpen ? "Cerrar asistente" : "Abrir asistente"} shortcut={formatShortcut("Mod+J")}>
+              <Button variant="menu" className="py-1.5!" aria-expanded={chatOpen} aria-controls={chatOpen ? 'notebook-chat' : undefined} onClick={() => setChatOpen(value => !value)}>
+                <ChatBubble size={15} />
+                Asistente
+              </Button>
+            </Tooltip>
+            <Tooltip label="Papelera" shortcut={formatShortcut("Mod+Alt+T")}>
+              <Button variant="menu" className="py-1.5!" onClick={() => setTrashOpen(true)}>
+                <Trash size={15} />
+                <span className="flex-1">Papelera</span>
+                {trashedNotes.length + trashedNotebooks.length > 0 && (
+                  <span className="text-[11px] text-muted tabular-nums">
+                    {trashedNotes.length + trashedNotebooks.length}
+                  </span>
+                )}
+              </Button>
+            </Tooltip>
+            <Tooltip label="Abrir ajustes" shortcut={formatShortcut("Mod+,")}>
+              <Button variant="menu" className="py-1.5!" onClick={() => setSettingsOpen(true)}>
+                <Settings size={15} />
+                Ajustes
+              </Button>
+            </Tooltip>
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-line/70 px-3 py-2 text-[11px] text-muted">
             <span className="min-w-0 truncate" title={userEmail}>{import.meta.env.MODE === 'demo' ? 'Modo demo' : userEmail}</span>
@@ -617,14 +692,17 @@ export default function App() {
         className={`${mobileEditor ? "flex" : "hidden min-[651px]:flex"} min-h-0 min-w-0 flex-col`}
       >
         <header className="flex min-h-14.5 shrink-0 items-center gap-2.5 px-3.5 min-[651px]:min-h-16 min-[651px]:px-5.5 min-[901px]:px-7">
-          {!sidebarVisible && <Button
-            variant="icon"
-            className="hidden min-[651px]:inline-flex"
-            aria-label="Mostrar barra lateral"
-            title="Mostrar barra lateral"
-            aria-expanded={false}
-            onClick={() => setSidebarVisible(true)}
-          ><SidebarExpand size={18} /></Button>}
+          {!sidebarVisible && (
+            <Tooltip label="Mostrar barra lateral" shortcut={formatShortcut("Mod+\\")}>
+              <Button
+                variant="icon"
+                className="hidden min-[651px]:inline-flex"
+                aria-label="Mostrar barra lateral"
+                aria-expanded={false}
+                onClick={() => setSidebarVisible(true)}
+              ><SidebarExpand size={18} /></Button>
+            </Tooltip>
+          )}
           <Button
             variant="icon"
             className="min-[651px]:hidden"
@@ -671,17 +749,18 @@ export default function App() {
             )}
           </div>
           {syncMessage && <span className="max-w-72 truncate text-[11px] text-danger" title={syncMessage} role="alert">{syncMessage}</span>}
-          <Button
-            variant="icon"
-            className="ml-auto"
-            aria-label={chatOpen ? 'Ocultar chat' : 'Mostrar chat'}
-            title={chatOpen ? 'Ocultar chat' : 'Mostrar chat'}
-            aria-expanded={chatOpen}
-            aria-controls={chatOpen ? 'notebook-chat' : undefined}
-            onClick={() => setChatOpen(value => !value)}
-          >
-            <ChatBubble size={18} />
-          </Button>
+          <Tooltip label={chatOpen ? 'Ocultar asistente' : 'Abrir asistente'} shortcut={formatShortcut("Mod+J")}>
+            <Button
+              variant="icon"
+              className="ml-auto"
+              aria-label={chatOpen ? 'Ocultar chat' : 'Mostrar chat'}
+              aria-expanded={chatOpen}
+              aria-controls={chatOpen ? 'notebook-chat' : undefined}
+              onClick={() => setChatOpen(value => !value)}
+            >
+              <ChatBubble size={18} />
+            </Button>
+          </Tooltip>
           {selected && (
             <details
               className="relative"
@@ -694,14 +773,15 @@ export default function App() {
                 }
               }}
             >
-              <summary
-                ref={actionsButtonRef}
-                className={`${iconButtonClass} list-none [&::-webkit-details-marker]:hidden`}
-                aria-label="Opciones de la nota"
-                title="Opciones de la nota"
-              >
-                <MoreHoriz size={20} />
-              </summary>
+              <Tooltip label="Opciones de la nota" shortcut={formatShortcut("Mod+Alt+O")}>
+                <summary
+                  ref={actionsButtonRef}
+                  className={`${iconButtonClass} list-none [&::-webkit-details-marker]:hidden`}
+                  aria-label="Opciones de la nota"
+                >
+                  <MoreHoriz size={20} />
+                </summary>
+              </Tooltip>
               <MenuItems>
                 <Button
                   variant="menu"
@@ -711,9 +791,14 @@ export default function App() {
                   }}
                 >
                   <Star size={15} />
-                  {selected.favorite
-                    ? "Quitar de favoritas"
-                    : "Añadir a favoritas"}
+                  <span className="flex-1">
+                    {selected.favorite
+                      ? "Quitar de favoritas"
+                      : "Añadir a favoritas"}
+                  </span>
+                  <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
+                    {formatShortcut("Mod+Alt+S")}
+                  </kbd>
                 </Button>
                 <Button
                   variant="menu"
@@ -724,7 +809,10 @@ export default function App() {
                   }}
                 >
                   <Book size={15} />
-                  Mover a…
+                  <span className="flex-1">Mover a…</span>
+                  <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
+                    {formatShortcut("Mod+Alt+V")}
+                  </kbd>
                 </Button>
                 <Button
                   variant="menu"
@@ -734,14 +822,17 @@ export default function App() {
                   }}
                 >
                   <Palette size={15} />
-                  Cambiar icono
+                  <span className="flex-1">Cambiar icono</span>
                 </Button>
                 <Button
                   variant="menu"
                   onClick={() => { closeActions(); setHistoryId(selected.id); }}
                 >
                   <Refresh size={15} />
-                  Historial de versiones
+                  <span className="flex-1">Historial de versiones</span>
+                  <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
+                    {formatShortcut("Mod+Alt+H")}
+                  </kbd>
                 </Button>
                 <Button
                   variant="menu"
@@ -752,7 +843,10 @@ export default function App() {
                   }}
                 >
                   <Download size={15} />
-                  Exportar HTML
+                  <span className="flex-1">Exportar HTML</span>
+                  <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
+                    {formatShortcut("Mod+Alt+X")}
+                  </kbd>
                 </Button>
                 <Button
                   variant="menu"
@@ -768,7 +862,10 @@ export default function App() {
                   }}
                 >
                   <Download size={15} />
-                  Exportar PDF
+                  <span className="flex-1">Exportar PDF</span>
+                  <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] text-muted">
+                    {formatShortcut("Mod+Alt+D")}
+                  </kbd>
                 </Button>
                 <Button
                   variant="menuDanger"
@@ -778,7 +875,10 @@ export default function App() {
                   }}
                 >
                   <Trash size={15} />
-                  Eliminar nota
+                  <span className="flex-1">Eliminar nota</span>
+                  <kbd className="border border-danger/30 bg-subtle px-1 py-0.5 font-mono text-[10px] text-danger">
+                    {formatShortcut("Mod+Alt+Del")}
+                  </kbd>
                 </Button>
               </MenuItems>
             </details>
@@ -871,6 +971,7 @@ export default function App() {
                 id: 'new-notebook',
                 label: 'Nuevo cuaderno',
                 keywords: 'crear carpeta coleccion',
+                shortcut: 'Mod+Alt+B',
                 icon: <Book size={15} />,
                 run: () => openNotebookDialog(),
               },
@@ -878,6 +979,7 @@ export default function App() {
                 id: 'toggle-chat',
                 label: chatOpen ? 'Cerrar asistente de IA' : 'Abrir asistente de IA',
                 keywords: 'chat inteligencia artificial',
+                shortcut: 'Mod+J',
                 icon: <ChatBubble size={15} />,
                 run: () => setChatOpen(open => !open),
               },
@@ -885,6 +987,7 @@ export default function App() {
                 id: 'toggle-sidebar',
                 label: sidebarVisible ? 'Ocultar barra lateral' : 'Mostrar barra lateral',
                 keywords: 'panel navegacion',
+                shortcut: 'Mod+\\',
                 icon: sidebarVisible ? <SidebarCollapse size={15} /> : <SidebarExpand size={15} />,
                 run: () => setSidebarVisible(visible => !visible),
               },
@@ -892,6 +995,7 @@ export default function App() {
                 id: 'toggle-theme',
                 label: theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
                 keywords: 'apariencia color modo',
+                shortcut: 'Mod+Alt+L',
                 icon: theme === 'dark' ? <SunLight size={15} /> : <HalfMoon size={15} />,
                 run: () => setWorkspace(previous => ({ ...previous, theme: theme === 'dark' ? 'light' : 'dark' })),
               },
@@ -899,6 +1003,7 @@ export default function App() {
                 id: 'open-settings',
                 label: 'Abrir ajustes',
                 keywords: 'configuracion preferencias',
+                shortcut: 'Mod+,',
                 icon: <Settings size={15} />,
                 run: () => setSettingsOpen(true),
               },
@@ -906,6 +1011,7 @@ export default function App() {
                 id: 'open-trash',
                 label: 'Abrir papelera',
                 keywords: 'eliminadas restaurar',
+                shortcut: 'Mod+Alt+T',
                 icon: <Trash size={15} />,
                 run: () => setTrashOpen(true),
               },
@@ -913,6 +1019,7 @@ export default function App() {
                 id: 'export-backup',
                 label: 'Exportar copia de seguridad',
                 keywords: 'descargar json respaldo',
+                shortcut: 'Mod+Alt+E',
                 icon: <Download size={15} />,
                 run: () => downloadWorkspace(workspace),
               },

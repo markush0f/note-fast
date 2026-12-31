@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Notebook } from '../model/workspace';
 import type { Note } from '../model/notes';
 import type { ChartBlockData, SpreadsheetBlockData } from '../../editor/blocks/note-blocks';
@@ -22,6 +22,8 @@ import {
   TaskList,
 } from '../../../shared/ui/icons';
 import { Button } from '../../../shared/ui/ui';
+import Tooltip from '../../../shared/ui/Tooltip';
+import { formatShortcut } from '../../../shared/lib/shortcuts';
 
 const WIDGET_PREFS_KEY = 'ntbk:cover-widgets:v1';
 
@@ -216,6 +218,19 @@ export default function NotebookCover({
     });
   };
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !event.altKey || event.shiftKey) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (event.key.toLowerCase() === 'w') {
+        event.preventDefault();
+        setCustomizeOpen(open => !open);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const enriched = useMemo(() => {
     return [...notes]
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -280,15 +295,16 @@ export default function NotebookCover({
         <header className="border-b border-line pb-6">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 flex-1 items-start gap-4">
-              <button
-                type="button"
-                className="mt-0.5 flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-subtle text-primary transition-colors hover:border-strong hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
-                aria-label="Cambiar icono del cuaderno"
-                title="Cambiar icono del cuaderno"
-                onClick={() => setIconPickerOpen(true)}
-              >
-                {notebook.icon ? <ItemIcon icon={notebook.icon} kind="notebook" size={26} /> : <Book size={26} />}
-              </button>
+              <Tooltip label="Cambiar icono del cuaderno">
+                <button
+                  type="button"
+                  className="mt-0.5 flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-subtle text-primary transition-colors hover:border-strong hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
+                  aria-label="Cambiar icono del cuaderno"
+                  onClick={() => setIconPickerOpen(true)}
+                >
+                  {notebook.icon ? <ItemIcon icon={notebook.icon} kind="notebook" size={26} /> : <Book size={26} />}
+                </button>
+              </Tooltip>
               <div className="min-w-0 flex-1">
                 <input
                   aria-label="Nombre del cuaderno"
@@ -329,19 +345,23 @@ export default function NotebookCover({
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                aria-expanded={customizeOpen}
-                onClick={() => setCustomizeOpen(open => !open)}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-secondary transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
-              >
-                <Settings size={14} />
-                Widgets
-              </button>
-              <Button variant="primary" onClick={onNewNote}>
-                <Plus size={15} />
-                Nueva página
-              </Button>
+              <Tooltip label="Personalizar widgets" shortcut={formatShortcut("Mod+Alt+W")}>
+                <button
+                  type="button"
+                  aria-expanded={customizeOpen}
+                  onClick={() => setCustomizeOpen(open => !open)}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-xs font-medium text-secondary transition-colors hover:bg-hover focus-visible:outline-2 focus-visible:outline-strong"
+                >
+                  <Settings size={14} />
+                  Widgets
+                </button>
+              </Tooltip>
+              <Tooltip label="Nueva página" shortcut={formatShortcut("Mod+Alt+N")}>
+                <Button variant="primary" onClick={onNewNote}>
+                  <Plus size={15} />
+                  Nueva página
+                </Button>
+              </Tooltip>
             </div>
           </div>
 

@@ -10,6 +10,7 @@ import {
 } from "../formatting/font-size";
 import ToolbarPopover from "./ToolbarPopover";
 import Tooltip from "../../../shared/ui/Tooltip";
+import { formatShortcut } from "../../../shared/lib/shortcuts";
 
 interface Props {
   editor: Editor;
@@ -77,22 +78,42 @@ export default function FontSizeControl({
       onOpenChange(false);
     }
   };
+  const stepRef = useRef(step);
+  stepRef.current = step;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (event.code === "Period" || event.key === ">" || event.key === ".") {
+        event.preventDefault();
+        stepRef.current(1);
+      } else if (event.code === "Comma" || event.key === "<" || event.key === ",") {
+        event.preventDefault();
+        stepRef.current(-1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const label =
     state.mixed || state.size === null ? "Tamaño" : `${state.size}`;
 
   return (
     <>
-      <button
-        type="button"
-        className={stepButton}
-        title="Aumentar tamaño de texto"
-        aria-label="Aumentar tamaño de texto"
-        disabled={state.disabled || (state.size !== null && state.size >= MAX_FONT_SIZE)}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => step(1)}
-      >
-        +
-      </button>
+      <Tooltip label="Aumentar tamaño" shortcut={formatShortcut("Mod+Shift+.")} disabled={dragging}>
+        <button
+          type="button"
+          className={stepButton}
+          aria-label="Aumentar tamaño de texto"
+          disabled={state.disabled || (state.size !== null && state.size >= MAX_FONT_SIZE)}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => step(1)}
+        >
+          +
+        </button>
+      </Tooltip>
       <Tooltip
         label={
           state.mixed
@@ -101,6 +122,7 @@ export default function FontSizeControl({
               ? `Tamaño de fuente, ${state.size} px`
               : "Tamaño de fuente"
         }
+        shortcut={formatShortcut("Mod+Alt+P")}
         disabled={dragging || open}
       >
         <button
@@ -117,17 +139,18 @@ export default function FontSizeControl({
           {label}
         </button>
       </Tooltip>
-      <button
-        type="button"
-        className={stepButton}
-        title="Reducir tamaño de texto"
-        aria-label="Reducir tamaño de texto"
-        disabled={state.disabled || (state.size !== null && state.size <= MIN_FONT_SIZE)}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => step(-1)}
-      >
-        −
-      </button>
+      <Tooltip label="Reducir tamaño" shortcut={formatShortcut("Mod+Shift+,")} disabled={dragging}>
+        <button
+          type="button"
+          className={stepButton}
+          aria-label="Reducir tamaño de texto"
+          disabled={state.disabled || (state.size !== null && state.size <= MIN_FONT_SIZE)}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => step(-1)}
+        >
+          −
+        </button>
+      </Tooltip>
       <ToolbarPopover
         open={open && !dragging}
         anchorRef={trigger}

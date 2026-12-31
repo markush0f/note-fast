@@ -141,7 +141,7 @@ export default function Tooltip({
             id={id}
             ref={popup}
             role="tooltip"
-            className="pointer-events-none fixed z-[100] flex max-w-[calc(100vw_-_1rem)] flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-primary px-2.5 py-2 text-xs text-on-primary shadow-lg"
+            className="motion-menu pointer-events-none fixed z-[100] flex max-w-[calc(100vw_-_1rem)] flex-wrap items-center gap-x-2.5 gap-y-1 border border-strong bg-surface px-2.5 py-1.5 text-[11px] text-ink shadow-xl shadow-black/50"
             style={{
               left: point?.left ?? 0,
               top: point?.top ?? 0,
@@ -150,7 +150,7 @@ export default function Tooltip({
           >
             <span>{label}</span>
             {shortcut && (
-              <kbd className="rounded border border-on-primary/20 px-1 py-0.5 font-sans text-[10px] whitespace-nowrap text-on-primary/80">
+              <kbd className="border border-line bg-subtle px-1 py-0.5 font-mono text-[10px] whitespace-nowrap text-muted">
                 {shortcut}
               </kbd>
             )}

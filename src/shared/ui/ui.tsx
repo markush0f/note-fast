@@ -31,7 +31,7 @@ export function Button({
 export function MenuItems({ className = "", ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={`motion-menu absolute top-9 right-0 z-20 w-50 border border-line bg-surface p-1 shadow-lg shadow-black/25 ${className}`}
+      className={`motion-menu absolute top-9 right-0 z-20 w-64 border border-line bg-surface p-1 shadow-lg shadow-black/25 ${className}`}
       {...props}
     />
   );
