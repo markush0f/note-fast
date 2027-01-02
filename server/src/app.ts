@@ -30,7 +30,7 @@ interface Dependencies {
   auth: Pick<Auth, 'handler' | 'api'>
   checkDatabase: () => Promise<void>
   database: Pick<Pool, 'query' | 'connect'>
-  config: Pick<Config, 'origins' | 'authUrl'> & Partial<Pick<Config, 'ollamaBaseUrl' | 'cloudProviders' | 'authSecret' | 'production' | 'fileStorageDir'>>
+  config: Pick<Config, 'origins' | 'authUrl'> & Partial<Pick<Config, 'ollamaBaseUrl' | 'cloudProviders' | 'authSecret' | 'production' | 'fileStorageDir' | 'trustProxy' | 'allowSignup'>>
   blobStore?: FileBlobStore
 }
 
@@ -83,9 +83,13 @@ export function createApp({ auth, checkDatabase, config, database, blobStore }: 
   })
 
   app.on(['GET', 'POST'], '/api/auth/*', (c) => {
+    if (config.allowSignup === false && c.req.path.startsWith('/api/auth/sign-up')) {
+      return c.json({ error: 'signup_disabled' }, 403)
+    }
     const headers = new Headers(c.req.raw.headers)
-    // Nunca usar la IP que pueda proporcionar el cliente en sus cabeceras.
-    headers.set('x-ntbk-client-ip', c.env?.clientIp ?? '127.0.0.1')
+    // Un único proxy de confianza añade la IP del cliente al final de X-Forwarded-For.
+    const forwarded = config.trustProxy ? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() : undefined
+    headers.set('x-ntbk-client-ip', forwarded || c.env?.clientIp || '127.0.0.1')
     return auth.handler(new Request(c.req.raw, { headers }))
   })
 
@@ -175,7 +179,8 @@ export function createApp({ auth, checkDatabase, config, database, blobStore }: 
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404))
   app.onError((error, c) => {
-    console.error('Error de API:', error.name)
+    if (config.production) console.error('Error de API:', error.name)
+    else console.error('Error de API:', c.req.method, c.req.path, error.stack ?? error.message)
     return c.json({ error: 'internal_error' }, 500)
   })
   return app

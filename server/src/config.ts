@@ -20,6 +20,8 @@ export interface Config {
   authUrl: string
   origins: string[]
   production: boolean
+  trustProxy: boolean
+  allowSignup: boolean
   ollamaBaseUrl: string
   cloudProviders: CloudProvider[]
   fileStorageDir?: string
@@ -77,6 +79,8 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     try { url = new URL(smtpUrl) } catch { throw new Error('SMTP_URL no válida') }
     if (!['smtp:', 'smtps:'].includes(url.protocol) || !url.hostname || url.search || url.hash || !['', '/'].includes(url.pathname)) throw new Error('SMTP_URL debe usar smtp: o smtps:')
   }
+  const trustProxy = ['true', '1'].includes(env.TRUST_PROXY?.trim().toLowerCase() ?? '')
+  const allowSignup = !['false', '0'].includes(env.ALLOW_SIGNUP?.trim().toLowerCase() ?? '')
   const fileStorageDir = env.FILE_STORAGE_DIR?.trim() || undefined
-  return { port, host: env.HOST?.trim() || '127.0.0.1', databaseUrl, authSecret, authUrl, origins: [...new Set(origins)], production, ollamaBaseUrl, cloudProviders, ...(fileStorageDir ? { fileStorageDir } : {}), ...(smtpUrl && smtpFrom ? { smtp: { url: smtpUrl, from: smtpFrom, resetOrigin: origin(env.PASSWORD_RESET_URL?.trim() || origins.find(value => !TAURI_ORIGINS.has(value)) || authUrl, 'PASSWORD_RESET_URL', production) } } : {}) }
+  return { port, host: env.HOST?.trim() || '127.0.0.1', databaseUrl, authSecret, authUrl, origins: [...new Set(origins)], production, trustProxy, allowSignup, ollamaBaseUrl, cloudProviders, ...(fileStorageDir ? { fileStorageDir } : {}), ...(smtpUrl && smtpFrom ? { smtp: { url: smtpUrl, from: smtpFrom, resetOrigin: origin(env.PASSWORD_RESET_URL?.trim() || origins.find(value => !TAURI_ORIGINS.has(value)) || authUrl, 'PASSWORD_RESET_URL', production) } } : {}) }
 }

@@ -44,4 +44,13 @@ describe('configuración del backend', () => {
     expect(prod.origins).toEqual(['https://app.test', 'tauri://localhost', 'http://tauri.localhost'])
     expect(() => loadConfig({ ...env, BETTER_AUTH_URL: 'tauri://localhost' })).toThrow()
   })
+
+  it('configura TRUST_PROXY y ALLOW_SIGNUP con valores seguros por defecto', () => {
+    const defaults = loadConfig(env)
+    expect(defaults.trustProxy).toBe(false)
+    expect(defaults.allowSignup).toBe(true)
+    const hardened = loadConfig({ ...env, TRUST_PROXY: 'true', ALLOW_SIGNUP: 'false' })
+    expect(hardened.trustProxy).toBe(true)
+    expect(hardened.allowSignup).toBe(false)
+  })
 })

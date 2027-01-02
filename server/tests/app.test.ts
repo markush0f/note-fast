@@ -11,8 +11,9 @@ const config = loadConfig({
   APP_ORIGINS: 'http://localhost:1420',
 })
 
-function setup(deliverReset?: (to: string, link: string) => Promise<void>) {
-  const auth = createAuth(config, memoryAdapter({ user: [], account: [], session: [], verification: [], rateLimit: [] }), deliverReset)
+function setup(deliverReset?: (to: string, link: string) => Promise<void>, overrides?: Partial<typeof config>) {
+  const effectiveConfig = { ...config, ...overrides }
+  const auth = createAuth(effectiveConfig, memoryAdapter({ user: [], account: [], session: [], verification: [], rateLimit: [] }), deliverReset)
   const checkDatabase = vi.fn(async () => {})
   const workspaces = new Map<string, unknown>()
   const database = { query: vi.fn(async (sql: string, params: unknown[] = []) => {
@@ -29,7 +30,7 @@ function setup(deliverReset?: (to: string, link: string) => Promise<void>) {
     }
     return { rows: [] }
   }) }
-  const app = createApp({ auth, checkDatabase, config, database: database as unknown as import('pg').Pool })
+  const app = createApp({ auth, checkDatabase, config: effectiveConfig, database: database as unknown as import('pg').Pool })
   const post = (path: string, body: unknown, cookie?: string, origin = config.origins[0]) => app.request(`http://localhost:3000${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Origin: origin, ...(cookie ? { Cookie: cookie } : {}) },
@@ -209,5 +210,33 @@ describe('API multiusuario', () => {
       })
     }
     expect(response?.status).toBe(429)
+  })
+
+  it('usa la última IP de X-Forwarded-For cuando TRUST_PROXY está activo', async () => {
+    const proxied = setup(undefined, { trustProxy: true })
+    for (let i = 0; i < 6; i++) {
+      const res = await proxied.app.request('http://localhost:3000/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: config.origins[0], 'x-forwarded-for': `203.0.113.${i}` },
+        body: JSON.stringify({ email: account.email, password: account.password }),
+      })
+      expect(res.status).toBe(401)
+    }
+    let spoofed: Response | undefined
+    for (let i = 0; i < 6; i++) {
+      spoofed = await proxied.app.request('http://localhost:3000/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: config.origins[0], 'x-forwarded-for': `198.51.100.${i}, 192.0.2.9` },
+        body: JSON.stringify({ email: account.email, password: account.password }),
+      })
+    }
+    expect(spoofed?.status).toBe(429)
+  })
+
+  it('bloquea registros cuando ALLOW_SIGNUP es false', async () => {
+    const closed = setup(undefined, { allowSignup: false })
+    const res = await closed.post('/api/auth/sign-up/email', account)
+    expect(res.status).toBe(403)
+    expect(await res.json()).toEqual({ error: 'signup_disabled' })
   })
 })

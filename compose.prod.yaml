@@ -1,0 +1,71 @@
+# Producción autohosteada solo backend (para app de escritorio Tauri).
+# Coloca un proxy HTTPS delante (Caddy, Nginx, Traefik) apuntando a 127.0.0.1:3000.
+# Variables obligatorias en .env: POSTGRES_PASSWORD, BETTER_AUTH_SECRET, BETTER_AUTH_URL.
+x-backend: &backend
+  image: ntbk-backend:prod
+  build:
+    context: .
+    target: backend
+  environment: &backend-environment
+    NODE_ENV: production
+    HOST: 0.0.0.0
+    PORT: "3000"
+    DATABASE_URL: postgresql://ntbk:${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD}@db:5432/ntbk
+    BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Configura BETTER_AUTH_URL (https://...)}
+    BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Configura BETTER_AUTH_SECRET (>=32 chars)}
+    APP_ORIGINS: ${APP_ORIGINS:-tauri://localhost,http://tauri.localhost,https://tauri.localhost}
+    TRUST_PROXY: ${TRUST_PROXY:-true}
+    ALLOW_SIGNUP: ${ALLOW_SIGNUP:-false}
+    OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ntbk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Configura POSTGRES_PASSWORD}
+      POSTGRES_DB: ntbk
+    volumes:
+      - ntbk-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ntbk -d ntbk"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    <<: *backend
+    environment:
+      <<: *backend-environment
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODELS: ${OPENAI_MODELS:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODELS: ${ANTHROPIC_MODELS:-}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      GEMINI_MODELS: ${GEMINI_MODELS:-}
+    ports:
+      - "127.0.0.1:${NTBK_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bun", "-e", "const r = await fetch('http://127.0.0.1:3000/ready'); process.exit(r.ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  ntbk-postgres:
